@@ -3,7 +3,7 @@ import { COMBATE } from './config.js';
 const teclas = new Map([
   ['ArrowLeft', -1], ['KeyA', -1], ['ArrowRight', 1], ['KeyD', 1]
 ]);
-const golpes = new Map([['KeyZ', -1], ['KeyJ', -1], ['KeyX', 1], ['KeyK', 1]]);
+const golpes = new Map([['KeyZ', -1], ['KeyJ', -1], ['KeyX', 1], ['KeyK', 1], ['Comma', -1], ['Period', 1]]);
 
 const atalhos = {
   ArrowUp:'cima', KeyW:'cima', ArrowDown:'baixo', KeyS:'baixo',
@@ -82,6 +82,18 @@ export function criarControles(tela, navegar, emCorrida, informarModo, armado) {
     liberar(e.code,e.timeStamp);
   });
   window.addEventListener('blur', limpar);
+
+  // Inicia apenas no canvas. Soltar sobre o HUD também encerra o golpe.
+  tela.addEventListener('mousedown', e => {
+    if (!emCorrida() || (e.button!==0 && e.button!==2)) return;
+    e.preventDefault();
+    mudar('teclado');
+    pressionar('mouse'+e.button,e.button===0 ? -1 : 1,e.timeStamp);
+  });
+  window.addEventListener('mouseup', e => liberar('mouse'+e.button,e.timeStamp));
+  tela.addEventListener('contextmenu', e => {
+    if (emCorrida()) e.preventDefault();
+  });
 
   // Cada polegar mantém sua própria captura mesmo se sair do botão.
   document.addEventListener('pointerdown', e => {

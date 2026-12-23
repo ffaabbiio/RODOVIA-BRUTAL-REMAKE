@@ -65,7 +65,7 @@ const ui = criarUI(padrao,preferida,{ abrir, montar, correr, pausar, continuar, 
 const controles = criarControles(tela,navegar,()=>estado===CORRIDA,modo=>{
   porId('touch').hidden = modo!=='toque';
   porId('dica').innerHTML = {
-    teclado:'<kbd>←</kbd><kbd>→</kbd> Pilotar <span></span> <kbd>Z</kbd><kbd>X</kbd> Atacar',
+    teclado:'<kbd>←</kbd><kbd>→</kbd> Pilotar <span></span> Atacar <kbd>Z X</kbd> ou <kbd>, .</kbd> ou mouse',
     toque:'', controle:'Analógico ou direcional <span></span> LB / RB para atacar'
   }[modo];
   ui.modo(modo);
