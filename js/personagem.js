@@ -242,7 +242,7 @@ async function carregarModelo(arquivo,rival){
   const modelo=clone(base.scene);
   const malha=malhaDoPiloto(modelo);
   // Cada rival troca o seu atlas sem alterar o material no cache do GLB.
-  if(rival)malha.material=malha.material.clone();
+  malha.material=malha.material.clone();
   const reduzida=malha.geometry,mapaBase=malha.material.map;
   let iniciado=false,detalhada=null,emHD=false;
   const distancias=[0,7,15,23];
@@ -292,10 +292,131 @@ function apoiarNosPedais(modelo,banco,partes) {
   });
 }
 
+// Trabalha na pose de repouso, antes da animação. A cabeça destacada
+// usa a origem da articulação em vez da origem do personagem inteiro.
+function raspadoMussi(mat,cabeca=false){
+  const anterior=mat.onBeforeCompile;
+  mat.customProgramCacheKey=()=>cabeca?'mussi-cabeca-1':'mussi-piloto-1';
+  mat.onBeforeCompile=function(shader,render){
+    anterior.call(this,shader,render);
+    const origem=cabeca?'vec3(0.,157.4,0.)':'vec3(0.,461.,-60.)';
+    shader.vertexShader='varying vec3 couro;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`#include <begin_vertex>
+      couro=position*100000.0-${origem};`);
+    shader.fragmentShader='varying vec3 couro;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',`#include <map_fragment>
+      float frente=couro.z, altura=-couro.y;
+      float nuca=1.0-smoothstep(-33.,-5.,frente);
+      float limite=77.+38.*nuca-18.*smoothstep(10.,41.,frente)-24.*smoothstep(40.,68.,frente);
+      float mascara=1.-smoothstep(limite-10.,limite+8.,altura);
+      float sombra=1.-smoothstep(limite-25.,limite+3.,altura);
+      float ruido=fract(52.982*fract(dot(floor(couro*1.55),vec3(.06711,.00584,.037))));
+      vec3 tomPele=vec3(.54,.268,.168);
+      vec3 raspado=mix(tomPele,vec3(.387,.223,.163),sombra);
+      raspado*=.95+.10*ruido+.075*smoothstep(-12.,52.,frente);
+      diffuseColor.rgb=mix(diffuseColor.rgb,raspado,mascara*.94);
+      `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      totalEmissiveRadiance=mix(totalEmissiveRadiance,raspado*.065,mascara);`);
+  };
+}
+
+// Uma máscara compartilhada. As coordenadas de repouso acompanham os ossos
+// e independem do atlas escolhido pelo nível de detalhe do piloto.
+let padraoGotas;
+function prepararRoupa(malha,corpo,mussi){
+  if(!padraoGotas){
+    const tela=document.createElement('canvas');
+    tela.width=tela.height=256;
+    const ctx=tela.getContext('2d');
+    ctx.fillStyle='white';
+    for(let i=0;i<32;i++){
+      const x=Math.random()*256,y=Math.random()*256;
+      for(let j=0;j<18;j++){
+        const r=j===0?6+Math.random()*7:1+Math.random()*3;
+        ctx.beginPath();
+        ctx.ellipse(x+(Math.random()-.5)*42,y+(Math.random()-.5)*56,r,r*1.4,.32,0,Math.PI*2);
+        ctx.fill();
+      }
+    }
+    padraoGotas=new T.CanvasTexture(tela);
+    padraoGotas.wrapS=padraoGotas.wrapT=T.RepeatWrapping;
+  }
+  corpo.residuos=new T.Vector2();
+  const mat=malha.material,anterior=mat.onBeforeCompile;
+  malha.geometry.computeBoundingBox();
+  const box=malha.geometry.boundingBox;
+  const medidas=new T.Vector3(box.min.y,1/(box.max.y-box.min.y),Math.random());
+  mat.customProgramCacheKey=()=>mussi?'roupa-mussi':'roupa';
+  mat.onBeforeCompile=function(s,render){
+    anterior.call(this,s,render);
+    s.uniforms.residuos={value:corpo.residuos};
+    s.uniforms.medidas={value:medidas};
+    s.uniforms.padraoGotas={value:padraoGotas};
+    s.vertexShader='uniform vec3 medidas; varying vec3 roupa;\n'+s.vertexShader.replace(
+      '#include <begin_vertex>',`#include <begin_vertex>
+      roupa=vec3(position.x*medidas.y+medidas.z,(position.y-medidas.x)*medidas.y,position.z*medidas.y);`);
+    s.fragmentShader='uniform vec2 residuos; uniform sampler2D padraoGotas; varying vec3 roupa;\n'+s.fragmentShader.replace(
+      '#include <color_fragment>',`#include <color_fragment>
+      if(residuos.x+residuos.y>0.0){
+        float tecidoLimite=smoothstep(.16,.32,roupa.y)*(1.-smoothstep(.76,.81,roupa.y));
+        vec2 uvGota=vec2(roupa.x+roupa.z*.55,roupa.y)*2.65;
+        float sangue=texture2D(padraoGotas,uvGota).a;
+        float oleo=texture2D(padraoGotas,uvGota.yx+.37).a;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,.002,.003),tecidoLimite*sangue*sqrt(residuos.x));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.002,.003,.005),tecidoLimite*oleo*sqrt(residuos.y));
+      }`);
+  };
+}
+
 export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
   const {modelo,detalhe} = await carregarModelo(arquivo,rival);
   const o = localizarOssos(modelo);
+  // As peças do Blender estão no espaço de repouso do FBX, com origem
+  // na junta. Guarde a orientação antes de alinhar o piloto ao banco.
+  modelo.updateMatrixWorld(true);
+  const pecas = new Map();
+  function registrar(osso,nome){
+    pecas.set(osso,{nome,inversa:osso.getWorldQuaternion(new Q()).invert()});
+  }
+  registrar(o.cabeca,'Head');
+  for(const m of o.membros){
+    const lado=m.sinal<0?'Left':'Right';
+    registrar(m.braco,lado+'Arm');
+    registrar(m.antebraco,lado+'ForeArm');
+    registrar(m.coxa,lado+'UpLeg');
+    registrar(m.canela,lado+'Leg');
+  }
+  const escalaOriginal=modelo.scale.x;
   const corpo = preparar(modelo,o);
+  const mussi=arquivo.endsWith('/Mussi.glb');
+  if(mussi)raspadoMussi(malhaDoPiloto(modelo).material);
+  corpo.robo=arquivo.endsWith('/Marcelo.glb');
+  prepararRoupa(malhaDoPiloto(modelo),corpo,mussi);
+  const escalaPeca=modelo.scale.x/escalaOriginal;
+  corpo.pecasPiloto=pecas;
+  obter(arquivo.replace('/personagens/','/membros/')).then(g=>{
+    if(!g)return;
+    for(const parte of pecas.values()){
+      const original=g.scene.getObjectByName(parte.nome);
+      if(!original)continue;
+      const visual=parte.visual=original.clone();
+      visual.scale.setScalar(escalaPeca);
+      visual.traverse(m=>{
+        if(!m.isMesh)return;
+        if(corpo.robo && m.material.name==='Corte')m.material.color.setHex(0x090a0d);
+        if(mussi && parte.nome==='Head' && m.material.map){
+          m.material=m.material.clone();
+          raspadoMussi(m.material,true);
+        }
+        m.material.metalness=0;
+        m.material.roughness=.84;
+        if(m.material.map){
+          m.material.emissiveMap=m.material.map;
+          m.material.emissive.setScalar(.065);
+        }
+      });
+    }
+  });
   const quadril = junta(o.quadril);
   const coluna = junta(o.coluna,quadril);
   const meio = o.meio && junta(o.meio,coluna);
@@ -325,8 +446,8 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
       s, mao:m.mao, escalaMao: m.mao.getWorldScale(new V()).x, pulso, tornozelo, braco, perna
     };
   });
-  function inclinarTronco(flexao,torcao,inclinar) {
-    quadril.girar(rad(pose.quadril),0,0);
+  function inclinarTronco(flexao,torcao,inclinar,abrir=0) {
+    quadril.girar(rad(pose.quadril),abrir*.24,abrir*.22);
     coluna.girar(flexao*.78,torcao*.42,inclinar*.55);
     meio?.girar(flexao*.91,torcao*.72,inclinar*.76);
     peito?.girar(flexao,torcao,inclinar);
@@ -439,6 +560,21 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
     queda=fisica.ativar(corpo,o,evento);
   }
 
+  // No espaço do quadril os apoios fixos andam no sentido oposto ao corpo.
+  // Limita a subida pela distância que o pé de apoio e as mãos alcançam.
+  const eixoX = new V(1,0,0);
+  const deslocamento = new V(), apoio = new V(), calcanhar = new V(), ponta = new V();
+  function limitarSubida(cadeia,ponto) {
+    alvo.copy(ponto).sub(deslocamento);
+    apoio.subVectors(cadeia.posicionar(alvo),ponto);
+    const dx=apoio.x+deslocamento.x, dz=apoio.z+deslocamento.z;
+    const margem=(cadeia.comprimento*.998)**2-dx*dx-dz*dz;
+    if (apoio.y+deslocamento.y>0) {
+      const limite=Math.sqrt(Math.max(0,margem))-apoio.y;
+      deslocamento.y=Math.min(deslocamento.y,Math.max(0,limite));
+    }
+  }
+
   function atualizar(dt,inclinacao,ataque) {
     if (queda) return;
     particulas?.atualizar(dt);
@@ -450,31 +586,61 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
     curva = T.MathUtils.damp(curva,inclinacao,9,dt);
     const golpe = suavizar(fase/.36)*suavizar((1-fase)/.44);
     const vibracao = .009*Math.sin(relogio*31) + .013*Math.sin(relogio*4);
-    // Guidões largos deixam menos folga para deslocar o peito nas curvas.
-    const inclinar = curva*(ficha?.categoria === 'vespa' ? .13 : .18) + vibracao - lado*golpe*.16*balanco;
-    const flexao = rad(tronco) + vibracao;
-    const torcao = lado*golpe*(chute ? .13 : soco ? -.27 : -.36)*balanco;
-    inclinarTronco(flexao,torcao,inclinar);
-    pescoco?.girar(flexao*.42,torcao,inclinar);
-    cabeca.girar(rad(pose.cabeca)+vibracao*1.5,torcao*1.36,inclinar*.55);
+    // Primeiro sobe no pedal, depois abre o quadril. A extensão coincide
+    // com o intervalo de contato (.32 a .61) e termina antes de sentar.
+    const subir = chute ? suavizar(fase/.32)*suavizar((1-fase)/.33) : 0;
+    const abrir = chute ? suavizar((fase-.035)/.26)*suavizar((.93-fase)/.29) : 0;
+    const estender = chute ? suavizar((fase-.15)/.23)*suavizar((.81-fase)/.23) : 0;
+    const inclinar = curva*(ficha?.categoria === 'vespa' ? .13 : .18) + vibracao
+      + lado*(chute ? .22*abrir : -golpe*.16*balanco);
+    const flexao = rad(tronco) + vibracao - subir*rad(tronco < -45 ? 5 : 13);
+    const torcao = lado*(chute ? -.15*abrir : golpe*(soco ? -.27 : -.36)*balanco);
+    inclinarTronco(flexao,torcao,inclinar,lado*abrir);
+    pescoco?.girar(flexao*.42,torcao,inclinar*(1-.35*subir));
+    cabeca.girar(rad(pose.cabeca)+vibracao*1.5,torcao*1.36,inclinar*(.55-.35*subir));
+    deslocamento.set(0,0,0);
+    if (subir>0) {
+      const suporte=partes[lado===1 ? 0 : 1];
+      deslocamento.set(lado*(.082*estender-.035*subir),.255*subir,-.115*subir);
+      calcanhar.copy(suporte.tornozelo);
+      if (pose===POSTURAS.vespa) {
+        // Na plataforma baixa da Vespa, subir na ponta do pé mantém
+        // o contato sem alongar a canela, sobretudo no apoio direito.
+        deslocamento.x=-lado*.045*subir;
+        ponta.set(suporte.s*.1,-pose.bota,-1).setLength(suporte.perna.tamanho);
+        calcanhar.add(ponta);
+        ponta.applyAxisAngle(eixoX,-.68*subir);
+        calcanhar.sub(ponta);
+      }
+      limitarSubida(suporte.perna,calcanhar);
+      // A clavícula acompanha o pulso. Refina o limite após o primeiro ajuste.
+      for (let i=0;i<2;i++) for (const p of partes) limitarSubida(p.braco,p.pulso);
+    }
+    corpo.position.copy(offset).add(deslocamento);
     rastro.visible = false;
 
     for (const parte of partes) {
       const {s,perna,braco,pulso,tornozelo} = parte;
       const ataca = lado === s && golpe > 0;
       const segura = arma && ladoArma === s;
-      alvo.copy(tornozelo);
+      alvo.copy(tornozelo).sub(deslocamento);
       direcao.set(s*.1,-(pose.bota ?? .52),-1);
-      if (chute && ataca) {
-        // Levanta o joelho antes de estender a perna e recolhe pelo mesmo arco.
-        const dobra = Math.sin(Math.PI*golpe);
-        alvo.lerp(destino.set(s*1.09,.013,-.105),golpe);
-        alvo.y += dobra*.14;
-        alvo.z -= dobra*.22;
-        direcao.lerp(destino.set(s,-.05,-.32),golpe);
+      if (subir>0 && !ataca && pose===POSTURAS.vespa) {
+        alvo.copy(calcanhar).sub(deslocamento);
+        direcao.copy(ponta);
       }
-      const pe = perna.resolver(alvo,direcao);
-      alvo.copy(pulso);
+      if (chute && ataca) {
+        // Recolhe a bota sob o joelho, empurra com o calcanhar e recolhe
+        // antes de voltar ao pedal. A perna nunca ultrapassa seu comprimento.
+        const comprimento=perna.comprimento;
+        alvo.lerp(destino.set(s*.5,-.33,-.19),abrir);
+        const anca=perna.posicionar(alvo);
+        destino.set(s*.986,-.12,-.07).multiplyScalar(comprimento).add(anca);
+        alvo.lerp(destino,estender);
+        direcao.lerp(destino.set(s*.22,.35,-1),abrir);
+      }
+      perna.resolver(alvo,direcao);
+      alvo.copy(pulso).sub(deslocamento);
       direcao.set(s*.08,-.32,-1);
       let angulo = .44;
       if (segura) {
@@ -489,16 +655,9 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
         alvo.lerp(destino.multiplyScalar(braco.comprimento*.986).add(ombro),golpe);
         direcao.lerp(destino.set(s*Math.cos(arco),soco ? .02 : -.14,Math.sin(arco)),golpe);
       }
-      const mao = braco.resolver(alvo,direcao,soco && ataca ? 1+golpe*.62 : 1);
+      braco.resolver(alvo,direcao,soco && ataca ? 1+golpe*.62 : 1);
       if (segura) empunhar(parte,ataca ? golpe : 0,angulo);
-      if (ataca && !segura) {
-        const tamanho = chute ? .52 : .31;
-        rastro.position.copy(chute ? pe : mao);
-        rastro.position.x -= s*(tamanho-(chute ? .37 : .2));
-        rastro.rotation.set(0,0,s*(chute ? .08 : .16));
-        rastro.scale.set(s*tamanho,tamanho,tamanho);
-      }
-      if (ataca) {
+      if (ataca && segura && tipo === 'arma') {
         rastro.visible = golpe > .26;
         for (const arco of rastro.children) arco.material.opacity = golpe*.93;
       }
@@ -523,9 +682,12 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
     get focoQueda() { return queda?.foco; },
     descartar() {
       queda?.liberar();
+      if(mussi)pecas.get(o.cabeca).visual?.traverse(m=>{
+        if(m.isMesh && m.material.map)m.material.dispose();
+      });
       corpo.removeFromParent();
       particulas?.descartar();
-      if(rival)malhaDoPiloto(modelo).material.dispose();
+      malhaDoPiloto(modelo).material.dispose();
       modelo.traverse(obj => obj.skeleton?.dispose());
       for (const arco of rastro.children) {
         arco.geometry.dispose();

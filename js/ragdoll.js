@@ -1,6 +1,7 @@
 import * as C from 'cannon-es';
 import * as T from 'three';
 import { defensa, alturaDefensa, nivelDoSolo } from './defensa.js';
+import { criarEfeitos, coresDoPiloto } from './efeitos.js';
 import { sombra } from './formas.js';
 
 const V = T.Vector3, Q = T.Quaternion;
@@ -34,10 +35,121 @@ class Junta extends C.ConeTwistConstraint {
   }
 }
 
+export function impactoDoEvento({tipo,velocidade,carro}){
+  // Evita que o erro de ponto flutuante desloque um impacto no limite da faixa.
+  const kmh=Math.round(Math.abs(velocidade-(carro?.velocidade??0))*3600000)/1000000;
+  const categoria=carro?'carro':tipo==='trilho'?'guard-rail':'combate';
+  // A velocidade do piloto só conta para uma ruptura após contato com metal.
+  if(categoria==='combate')return {kmh,categoria,extremo:false,quantidade:0};
+  const extremo=kmh>=120 && (kmh>260 || carro?.velocidade<0);
+  let quantidade=0;
+  if(extremo)quantidade=3+Math.floor(Math.random()*3);
+  else if(kmh>=210)quantidade=3;
+  else if(kmh>=160)quantidade=2;
+  else if(kmh>=120 && (categoria!=='guard-rail'||Math.random()<.85))quantidade=1;
+  return {kmh,categoria,extremo,quantidade};
+}
+
 export function criarRagdolls(cena) {
   const mundo=new C.World({gravity:new C.Vec3(0,-22,0)});
   mundo.solver.iterations=14;
   const ativos=new Set();
+  const efeitos=criarEfeitos(cena,MAX_ATIVOS);
+  let gore=true,pilotos=[];
+  const origemJato=new V(),vizinho=new V();
+  function sujarVizinhos(q){
+    if(q.tempo<(q.proximoJato??0))return;
+    q.proximoJato=q.tempo+.15;
+    q.corpo.getWorldPosition(origemJato);
+    for(const corpo of pilotos){
+      if(corpo===q.corpo || !corpo.visible)continue;
+      corpo.getWorldPosition(vizinho);
+      const distancia=origemJato.distanceTo(vizinho);
+      if(distancia>=3.5)continue;
+      const dose=.28+.72*(1-distancia/3.5);
+      const tipo=q.corpo.robo?'y':'x';
+      corpo.residuos[tipo]=Math.min(1,corpo.residuos[tipo]+dose);
+    }
+  }
+  function limparRoupas(){
+    for(const corpo of pilotos)corpo.residuos.set(0,0);
+  }
+  const impulsoSolto=new C.Vec3(),corPadrao=new T.Color(0xa98471);
+  function romper(q,p,kmh){
+    if(p.solta||!gore)return;
+    mundo.removeConstraint(p.junta);
+    p.rompida=true;
+    sujarVizinhos(q);
+    p.escala=p.osso.scale.clone();
+    p.osso.scale.setScalar(.0001);
+
+    // Cotovelo ou joelho permanece articulado se o segmento inteiro saiu.
+    for(const parte of q.pecas){
+      if(parte!==p && parte.pai!==p)continue;
+      parte.solta=true;
+      if(!q.corpo.pecasPiloto?.get(parte.osso)?.visual){
+        q.cor??=coresDoPiloto(q.corpo);
+        parte.cor=q.cor(parte.osso)||corPadrao;
+      }
+    }
+    p.ate=q.tempo+1;p.proxima=q.tempo+.04;
+    const v=Math.min(kmh,450)/35;
+    const lado=p.b.position.x<q.pecas[0].b.position.x?-1:1;
+    impulsoSolto.set(lado*(.5+Math.random()),.55+Math.random()*.6,Math.random()*2-1);
+    impulsoSolto.scale(v*p.b.mass,impulsoSolto);
+    p.b.applyImpulse(impulsoSolto);
+    p.b.angularVelocity.set(v*1.8*lado,v*(Math.random()*3-1.5),-lado*v*2);
+    efeitos.emitir(q,p,Math.ceil(v*1.6),v);
+    if(Math.abs(p.b.position.z+q.avanco)<8)efeitos.respingar(q);
+  }
+  function iniciarImpacto(q){
+    const {kmh,extremo,quantidade,categoria}=q.impacto;
+    const raiz=q.pecas[0];
+    // O óleo do próprio acidente se soma ao sangue recebido de outros pilotos.
+    if(q.corpo.robo){
+      const manchas=q.corpo.residuos;
+      manchas.y=Math.min(1,manchas.y+Math.min(.9,kmh/240));
+    }
+    if(categoria==='combate'){
+      efeitos.emitir(q,raiz,5,3);
+      return;
+    }
+    if(categoria==='carro' && (q.jogador||Math.abs(raiz.b.position.z)<8))efeitos.respingar(q);
+    efeitos.emitir(q,raiz,kmh<120?5:Math.floor(Math.min(42,kmh/6)),Math.min(13,2+kmh/32));
+    const opcoes=q.pecas.filter(p=>p.pai===raiz && p!==q.pecas[1]);
+    if(extremo)romper(q,q.pecas[1],kmh);
+    else if(kmh>=210)opcoes.push(q.pecas[1]);
+    for(let i=extremo?1:0;i<quantidade;i++){
+      romper(q,opcoes.splice(Math.floor(Math.random()*opcoes.length),1)[0],kmh);
+    }
+  }
+  function restaurar(q,religar){
+    for(const p of q.pecas){
+      p.visual?.removeFromParent();
+      p.visual=null;
+      if(p.rompida)p.osso.scale.copy(p.escala);
+      if(religar && p.junta){
+        if(!p.rompida)mundo.removeConstraint(p.junta);
+        mundo.addConstraint(p.junta);
+        p.pai.b.pointToWorldFrame(p.junta.pivotA,a);
+        p.b.vectorToWorldFrame(p.junta.pivotB,b);
+        a.vsub(b,p.b.position);
+        p.b.velocity.copy(p.pai.b.velocity);
+        p.b.angularVelocity.copy(p.pai.b.angularVelocity);
+        p.b.previousPosition.copy(p.b.position);
+        p.b.interpolatedPosition.copy(p.b.position);
+        p.b.aabbNeedsUpdate=true;
+      }
+      p.solta=p.rompida=false;p.pendente=0;
+    }
+  }
+  function definirGore(valor){
+    gore=valor;
+    if(gore)return;
+    efeitos.limpar();
+    limparRoupas();
+    for(const q of ativos)if(q.pecas.some(p=>p.rompida))restaurar(q,true);
+  }
   const sombras=Array.from({length:MAX_ATIVOS},()=>sombra(1.75,2.1));
   const pele=new C.Material(), asfalto=new C.Material(), metal=new C.Material();
   mundo.addContactMaterial(new C.ContactMaterial(pele,asfalto,{friction:.54,restitution:.19}));
@@ -56,6 +168,13 @@ export function criarRagdolls(cena) {
   // de iterações do solver. As juntas estão ordenadas da raiz às pontas.
   const a=new C.Vec3(), b=new C.Vec3();
   mundo.addEventListener('postStep',()=>{
+    // O solver terminou de consumir as restrições deste subpasso.
+    if(gore)for(const q of ativos)for(const p of q.pecas){
+      if(p.pendente){
+        romper(q,p,Math.max(q.impacto.kmh,p.pendente*3.6));
+        p.pendente=0;
+      }
+    }
     for (const j of mundo.constraints) {
       j.bodyA.pointToWorldFrame(j.pivotA,a);
       j.bodyB.pointToWorldFrame(j.pivotB,b);
@@ -65,11 +184,51 @@ export function criarRagdolls(cena) {
     }
   });
 
+  function caixaCarro(grupo){
+    const carro=new C.Body({type:C.Body.KINEMATIC,material:metal,
+      collisionFilterGroup:16,collisionFilterMask:grupo});
+    carro.addShape(new C.Box(new C.Vec3(.99,.39,2.05)),new C.Vec3(0,.59,0));
+    carro.addShape(new C.Box(new C.Vec3(.88,.29,1.26)),new C.Vec3(0,1.26,0));
+    return carro;
+  }
+  // Duas caixas reutilizáveis por queda para os veículos que cruzam a
+  // trajetória depois da ejeção, inclusive em quedas iniciadas por combate.
+  const transito=new Map();
+  for(let i=0;i<MAX_ATIVOS;i++){
+    const grupo=2<<i;
+    transito.set(grupo,[caixaCarro(grupo),caixaCarro(grupo)]);
+  }
+  function aproximarCarros(q,s,estrada){
+    const centro=q.pecas[0].b.position;
+    let primeiro=null,segundo=null,d1=Infinity,d2=Infinity;
+    for(const o of estrada.objetos){
+      if(o.tipo!=='carro'||o===q.origem||o.atingido)continue;
+      const dz=s-o.metros-q.avanco-centro.z;
+      if(Math.abs(dz)>18)continue;
+      const d=dz*dz+(o.x-centro.x)**2;
+      if(d<d1){segundo=primeiro;d2=d1;primeiro=o;d1=d;}
+      else if(d<d2){segundo=o;d2=d;}
+    }
+    for(let i=0;i<2;i++){
+      const b=q.transito[i],o=i?segundo:primeiro;
+      if(!o){if(b.world)mundo.removeBody(b);continue;}
+      b.position.set(o.x,0,s-o.metros-q.avanco);
+      b.velocity.z=q.inercia-o.velocidade;
+      b.aabbNeedsUpdate=true;
+      if(!b.world)mundo.addBody(b);
+    }
+  }
+
   function remover(q) {
     if (!ativos.delete(q)) return;
-    for (const j of q.juntas) mundo.removeConstraint(j);
-    for (const p of q.pecas) mundo.removeBody(p.b);
+    for (const p of q.pecas){
+      if(p.junta&&!p.rompida)mundo.removeConstraint(p.junta);
+      if(p.colisao)p.b.removeEventListener('collide',p.colisao);
+      mundo.removeBody(p.b);
+    }
+    restaurar(q,false);
     if (q.carro) mundo.removeBody(q.carro);
+    for(const b of q.transito)if(b.world)mundo.removeBody(b);
     q.pecas.length=q.juntas.length=0;
     q.carro=null;
     q.sombra.removeFromParent();
@@ -91,7 +250,7 @@ export function criarRagdolls(cena) {
     const {lado,velocidade,carro,jogador,tipo}=evento;
     const frontal=!!carro;
     const lateral=tipo==='chute'?10.8:tipo==='arma'?9.8:tipo==='trilho'?8.6:6.5;
-    const q={corpo,jogador,grupo,credito:evento.credito,pecas:[],juntas:[],foco:new V(),tempo:0,avanco:0,
+    const q={impacto:impactoDoEvento(evento),corpo,jogador,grupo,credito:evento.credito,pecas:[],juntas:[],foco:new V(),tempo:0,avanco:0,
       liberar:()=>remover(q)};
     q.sombra=sombras.find(s=>!s.parent);
     cena.add(q.sombra);
@@ -131,6 +290,7 @@ export function criarRagdolls(cena) {
         linearDamping:.12,angularDamping:.32,collisionFilterGroup:grupo,collisionFilterMask:1|16});
       const p={osso,b,eixo,inicio,offset:inv.clone().multiply(osso.getWorldQuaternion(new Q())),
         pivo:inicio.clone().sub(centro).applyQuaternion(inv)};
+      p.queda=q;b.segmento=p;
       mundo.addBody(b);
       q.pecas.push(p);
       return p;
@@ -138,7 +298,18 @@ export function criarRagdolls(cena) {
     function ligar(a,b,angulo,torcao,dobra=false) {
       // Joelhos e cotovelos partem com o cone centrado a meio caminho da extensão.
       const eixo=dobra ? a.eixo.clone().add(b.eixo).normalize() : b.eixo;
-      q.juntas.push(new Junta(a.b,b.b,b.inicio,eixo,b.eixo,angulo,torcao));
+      b.pai=a;
+      b.junta=new Junta(a.b,b.b,b.inicio,eixo,b.eixo,angulo,torcao);
+      q.juntas.push(b.junta);
+      b.colisao=e=>{
+        if(!gore||b.solta||q.impacto.kmh<120||e.body.material!==metal)return;
+        // Carros são cinemáticos e alinhados ao eixo Z da pista.
+        // Ignore portas e teto. As defensas são corpos estáticos.
+        if(e.body.type===C.Body.KINEMATIC && Math.abs(e.contact.ni.z)<.707)return;
+        const intensidade=Math.abs(e.contact.getImpactVelocityAlongNormal());
+        if(intensidade>14)b.pendente=intensidade;
+      };
+      b.b.addEventListener('collide',b.colisao);
     }
 
     // Dez corpos. Quadril e coluna formam um bloco, mantendo as rotações
@@ -157,16 +328,16 @@ export function criarRagdolls(cena) {
       ligar(coxa,peca(m.canela,pos(m.pe),4.5,.088,.092,.12),1.12,.29,true);
     }
     for (const j of q.juntas) mundo.addConstraint(j);
-    if (frontal) {
-      // Base e cabine compartilham um corpo cinemático e acompanham o trânsito.
-      const b=q.carro=new C.Body({type:C.Body.KINEMATIC,material:metal,
-        collisionFilterGroup:16,collisionFilterMask:grupo,
-        position:new C.Vec3(carro.x,0,carro.z),velocity:new C.Vec3(0,0,-carro.velocidade+q.inercia)});
-      b.addShape(new C.Box(new C.Vec3(.99,.39,2.05)),new C.Vec3(0,.59,0));
-      b.addShape(new C.Box(new C.Vec3(.88,.29,1.26)),new C.Vec3(0,1.26,0));
-      mundo.addBody(b);
+    if(frontal){
+      q.origem=carro.origem;
+      q.carro=caixaCarro(grupo);
+      q.carro.position.set(carro.x,0,carro.z);
+      q.carro.velocity.z=-carro.velocidade+q.inercia;
+      mundo.addBody(q.carro);
     }
+    q.transito=transito.get(grupo);
     ativos.add(q);
+    if(gore)iniciarImpacto(q);
     return q;
   }
 
@@ -191,6 +362,7 @@ export function criarRagdolls(cena) {
     // Ordem do pai para os filhos. Só a raiz translada, assim nenhum
     // erro residual do solver pode alongar os ossos da malha.
     for (const p of q.pecas) {
+      if(p.solta)continue;
       p.osso.parent.getWorldQuaternion(inversa).invert();
       p.osso.quaternion.copy(inversa).multiply(rot.copy(p.b.interpolatedQuaternion))
         .multiply(p.offset).normalize();
@@ -199,8 +371,12 @@ export function criarRagdolls(cena) {
   }
 
   function atualizar(dt,avanco,s,estrada) {
-    if (!ativos.size) return;
+    if (!ativos.size){
+      if(gore)efeitos.atualizar(dt,avanco,s,estrada,ativos);
+      return;
+    }
     for (const q of ativos) {
+      aproximarCarros(q,s-avanco,estrada);
       q.tempo+=dt;
       q.avanco+=avanco-q.inercia*dt;
       if (q.tempo>.55) {
@@ -213,13 +389,26 @@ export function criarRagdolls(cena) {
       }
     }
     mundo.step(1/120,dt,5);
+    // Os contatos persistentes também cobrem o arrasto sem novos eventos collide.
+    if(gore)for(const c of mundo.contacts){
+      const corpo=c.bi===piso?c.bj:c.bj===piso?c.bi:null;
+      const p=corpo?.segmento;
+      if(!p || (p.junta&&!p.solta))continue;
+      const q=p.queda;
+      if(q.tempo<(p.marcado||0))continue;
+      efeitos.marcar(q,p);
+      p.marcado=q.tempo+.095;
+    }
     for (const q of ativos) {
       sincronizar(q,s,estrada);
       if (!q.jogador && q.foco.z>8 && q.tempo>.8) remover(q);
     }
+    if(gore)efeitos.atualizar(dt,avanco,s,estrada,ativos);
   }
   function limpar() {
+    efeitos.limpar();
+    limparRoupas();
     for (const q of ativos) remover(q);
   }
-  return {ativar,atualizar,limpar,get ativos(){return ativos.size;}};
+  return {ativar,atualizar,limpar,definirGore,registrar(lista){pilotos=lista;},get ativos(){return ativos.size;}};
 }

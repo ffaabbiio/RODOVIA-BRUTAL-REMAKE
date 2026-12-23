@@ -585,7 +585,7 @@ export function criarEstrada(cena) {
         moto.baterNoCarro();
         impacto=true;
         ejecao={tipo:'carro',velocidade,lado,
-          carro:{x:carro.x,z:-carro.raio,velocidade:carro.velocidade}};
+          carro:{origem:carro,x:carro.x,z:-carro.raio,velocidade:carro.velocidade}};
       } else if (contato) {
         if (moto.rasparCarro(contato.lado)) raspao=contato;
       } else {

@@ -48,6 +48,22 @@ const FIM='FIM_DE_CORRIDA', PLACAR='PLACAR';
 const padrao = AMIGOS.find(a => a.id===parametros.get('piloto')) ?? PERSONAGEM_PADRAO;
 const preferida = MOTOS.find(m => m.nome===parametros.get('moto')) ?? padrao.moto;
 const fisica = criarRagdolls(cena);
+const gorePausa=document.getElementById('gorePausa');
+const chaveGore='rodoviaBrutal.gore';
+let gore=true;
+try { gore=localStorage.getItem(chaveGore)!=='OFF'; } catch {}
+function aplicarGore(){
+  fisica.definirGore(gore);
+  gorePausa.setAttribute('aria-pressed',String(gore));
+  gorePausa.textContent='Modo Gore (Sangue/Desmembramento): '+(gore?'ON':'OFF');
+}
+gorePausa.onclick=()=>{
+  gore=!gore;
+  aplicarGore();
+  try { localStorage.setItem(chaveGore,gore?'ON':'OFF'); } catch {}
+  if(!gore)desenharPista();
+};
+aplicarGore();
 const combate = criarCombate(cena,fisica);
 const garagem = criarGaragem();
 clima.preparar(garagem.cena);
@@ -124,6 +140,7 @@ function sair() {
   versao++;
   pendente=null;
   descartarPrevia();
+  fisica.registrar([]);
   rivais?.descartar();
   moto?.descartar();
   camera.fov=49;
@@ -192,6 +209,7 @@ async function correr() {
     montagem=pendente=null;
     garagem.limpar();
     cena.add(moto.raiz);
+    fisica.registrar([moto.banco.getObjectByName('Piloto'),...rivais.lista.map(r=>r.piloto.corpo)].filter(Boolean));
     repetir();
   } catch (erro) {
     console.error(erro);
@@ -240,6 +258,7 @@ function avancarNivel() {
   const proximo=nivelEm(destino);
   usouAtalho=true;
   distancia=destino;
+  fisica.limpar();
   impacto=0;
   poeira.limpar();rastro.limpar();
   estrada.reiniciar(distancia,proximo);

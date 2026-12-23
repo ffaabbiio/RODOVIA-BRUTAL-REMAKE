@@ -161,7 +161,7 @@ export function criarUI(jogador,modelo,acoes) {
   pausa[0].onclick = () => fim ? acoes.repetir() : acoes.continuar();
   pausa[1].onclick = acoes.sair;
   for (const [i,b] of pausa.entries()) b.onpointermove = () => destacar(pausa,i);
-  const final=[...pausa,salvar], opcoesPausa=[...pausa,id('grafPausa'),id('climaPausa')];
+  const final=[...pausa,salvar], opcoesPausa=[...pausa,id('grafPausa'),id('climaPausa'),id('gorePausa')];
   function navegar(acao,pausado) {
     const emPlacar=pausado && modoPlacar;
     const podeSalvar=fim && !id('envio').hidden && !salvar.disabled;

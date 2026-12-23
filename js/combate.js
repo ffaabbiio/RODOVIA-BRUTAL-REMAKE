@@ -126,7 +126,7 @@ export function criarCombate(cena,fisica) {
     r.piloto.cair(fisica,{tipo:motivo==='equilibrio'?r.tipoImpacto:motivo,
       lado,saida,velocidade:r.velocidade,credito,
       origemPista:{x:r.moto.raiz.position.x-r.x,y:r.moto.raiz.position.y},
-      carro:carro && {x:carro.x,z:s-carro.metros,velocidade:carro.velocidade}});
+      carro:carro && {origem:carro,x:carro.x,z:s-carro.metros,velocidade:carro.velocidade}});
     if (carro) r.velocidade=Math.max(4,carro.velocidade);
     r.moto.reiniciarSalto();
     ponto.copy(r.moto.raiz.position);

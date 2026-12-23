@@ -10,7 +10,10 @@ const gravacoes=new Map();
 // Estado da trilha sonora (MP3 opcional ou rock anos 2000 sintetizado).
 let musicaGanho, musicaSaida, guitarraBus, distorcaoGuitarra, baixoBus, bateriaBus;
 let trilhaTimer=null, proximoPasso=0, passoAtual=0;
-let mp3Estado='pendente'; // 'pendente' | 'carregando' | 'pronto' | 'ausente'
+// Cadastre aqui os MP3 opcionais publicados, por exemplo
+// URL_TRILHA ou './assets/sons/gritos/Claudio.mp3'. Sem gravações usamos o sintetizador.
+const mp3Disponiveis=new Set([]);
+let mp3Estado=mp3Disponiveis.has(URL_TRILHA)?'pendente':'ausente'; // 'pendente' | 'carregando' | 'pronto' | 'ausente'
 let mp3Buffer=null, mp3Fonte=null, mp3Inicio=0, mp3Pausa=0;
 
 const VOLUME_MUSICA=.166; // 20% abaixo de .208
@@ -616,6 +619,7 @@ export function batida(leve=false) {
 export async function tocarGritoAmigo(amigo) {
   if (!pronto() || !amigo?.audioQueda || voz || ctx.currentTime<proximaVoz) return;
   const url=amigo.audioQueda, pedido=geracao;
+  if (!mp3Disponiveis.has(url)) return;
   if (!gravacoes.has(url)) {
     gravacoes.set(url,fetch(url).then(r=>r.ok?r.arrayBuffer():null)
       .then(buf=>buf?ctx.decodeAudioData(buf):null).catch(()=>null));
