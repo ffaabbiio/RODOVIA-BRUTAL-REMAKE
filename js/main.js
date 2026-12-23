@@ -233,7 +233,7 @@ function repetir() {
   contagem.hidden=false;
   poeira.limpar();rastro.limpar();
   combate.reiniciar();
-  moto.reiniciar();
+  moto.reiniciar(true);
   rivais.reiniciar();
   estrada.reiniciar();
   ui.nivel(estrada.nivel,false);

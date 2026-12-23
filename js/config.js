@@ -1,16 +1,16 @@
 // Distâncias em metros, tempo em segundos e velocidades em m/s.
 export const PISTA = {
-  faixas: 3, larguraFaixa: 3.85, acostamento: 1.15,
+  faixas: 4, larguraFaixa: 3.85, acostamento: 1.15,
   trecho: 12, trechos: 29
 };
 
 // Marcos em metros, faixa de cruzeiro em km/h. Intervalos medidos na pista.
 export const NIVEIS_DIFICULDADE = [
   { numero:1, inicio:0, nome:'Dia ensolarado', min:130, max:160,
-    carros:5, contramao:0, troca:0, obstaculos:0, intervaloRampa:920,
+    carros:5, contramao:2, troca:0, obstaculos:0, intervaloRampa:920,
     curvas:.66, relevo:.62, agressividade:.32, armados:0, nevoa:.0068 },
   { numero:2, inicio:2000, nome:'Fim de tarde', min:160, max:190,
-    carros:8, contramao:0, troca:.35, obstaculos:2, intervaloRampa:510,
+    carros:8, contramao:2, troca:.35, obstaculos:2, intervaloRampa:510,
     curvas:.88, relevo:.83, agressividade:.65, armados:0, nevoa:.008 },
   { numero:3, inicio:5000, nome:'Pôr do sol', min:190, max:220,
     carros:11, contramao:3, troca:.45, obstaculos:3, intervaloRampa:370,

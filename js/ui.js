@@ -122,6 +122,12 @@ function resultado(distancia,nivel,derrubados,usouAtalho) {
   id('recorde').textContent=melhor ? km(melhor) : '—';
 }
 
+function indicador(nome,ativo,texto){
+  const el=document.getElementById(nome);
+  if(el.hidden===!!ativo)el.hidden=!ativo;
+  if(ativo && el.textContent!==texto)el.textContent=texto;
+}
+
 export function criarUI(jogador,modelo,acoes) {
   let piloto = AMIGOS.indexOf(jogador), moto = MOTOS.indexOf(modelo);
   const seletores = [id('piloto'),id('modeloMoto')];
@@ -239,6 +245,12 @@ export function criarUI(jogador,modelo,acoes) {
         }
       }
       id('turbo').hidden=moto.turbo<=0;
+      const p=moto.poderes;
+      id('protecaoCabeca').hidden=!p.capacete;
+      indicador('nitro',p.boost,'NITRO '+Math.ceil(p.boost)+' s');
+      indicador('protecaoColete',p.colete,'COLETE ×'+p.colete);
+      indicador('forcaExtra',p.adrenalina,'ADRENALINA '+Math.ceil(p.adrenalina)+' s');
+      indicador('avisoBonus',p.aviso,p.texto);
       if (tempoMarco>0) {
         tempoMarco=Math.max(0,tempoMarco-dt);
         id('marco').style.opacity=Math.min(1,tempoMarco*3,(2.65-tempoMarco)*7);

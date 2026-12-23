@@ -3,7 +3,7 @@ import {acabamento} from './materiais.js';
 import { coleta, quebra } from './audio.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { LIMITE_TRILHO, FISICA as F, COMBATE, ARMAS, RAMPA } from './config.js';
+import { PISTA, LIMITE_TRILHO, FISICA as F, COMBATE, ARMAS, RAMPA } from './config.js';
 import { formas, sombra } from './formas.js';
 
 const preto = 0x13142a, pneu = 0x151423, grafite = 0x32344a, prata = 0xa5aec3;
@@ -266,8 +266,42 @@ export async function criarMoto(cor = vermelho,modelo) {
     simples.visible = longe;
     casco.visible = rodas[0].visible = rodas[1].visible = contato.visible = !longe;
   }
+  const poderes={};
+  function aviso(texto){
+    poderes.texto=texto;
+    poderes.aviso=1.35;
+  }
+  function coletarBonus(tipo){
+    coleta();
+    switch(tipo){
+      case 'velocidade': poderes.boost=5;aviso('VELOCIDADE +35%');break;
+      case 'colete': poderes.capacete=false;poderes.colete=3;aviso('COLETE EQUIPADO');break;
+      case 'capacete': poderes.colete=0;poderes.capacete=true;aviso('CAPACETE EQUIPADO');break;
+      case 'adrenalina': poderes.adrenalina=8;aviso('FORÇA +50%');break;
+      case 'reparo': {
+        const antes=integridade;
+        integridade=Math.min(F.integridade,integridade+1);
+        aviso(antes===integridade?'MOTO INTACTA':'MOTO REPARADA');
+        break;
+      }
+    }
+  }
+  function usarCapacete(){
+    if(!poderes.capacete)return false;
+    poderes.capacete=false;
+    invencibilidade=1.6;
+    empurrao=0;
+    aviso('CAPACETE ABSORVEU O IMPACTO');
+    return true;
+  }
   function receberGolpe(lado,forca) {
     if (defesa > 0 || invencibilidade>0 || piloto.caindo) return false;
+    if(poderes.colete){
+      poderes.colete--;
+      defesa=1.45;
+      aviso('GOLPE BLOQUEADO');
+      return false;
+    }
     empurrao = lado * forca * 8;
     velocidade = Math.max(11,velocidade - forca*2.2);
     defesa = 1.45;
@@ -299,18 +333,20 @@ export async function criarMoto(cor = vermelho,modelo) {
     return true;
   }
 
-  function reiniciar() {
+  function reiniciar(largada=false) {
     queda=quedaTrilho=null;
     invencibilidade=esperaRaspao=0;
     chassi.visible=true;
     reiniciarSalto();
     integridade=F.integridade;
+    Object.assign(poderes,{boost:0,colete:0,capacete:false,adrenalina:0,aviso:0,texto:''});
     raspou = 0;
     vx = alvo = tempo = protecao = empurrao = defesa = 0;
     equipar(null);
     piloto?.reiniciar();
     velocidade = F.inicial;
-    raiz.position.y=raiz.position.x = chassi.rotation.z = chassi.rotation.y = 0;
+    raiz.position.y=chassi.rotation.z=chassi.rotation.y=0;
+    raiz.position.x=alvo=largada ? PISTA.larguraFaixa/2 : 0;
   }
   reiniciar();
 
@@ -364,6 +400,9 @@ export async function criarMoto(cor = vermelho,modelo) {
   }
 
   function atualizar(dt, entrada, curva, cruzeiro=F.inicial, real=dt) {
+    poderes.aviso=Math.max(0,poderes.aviso-dt);
+    poderes.boost=Math.max(0,poderes.boost-dt);
+    poderes.adrenalina=Math.max(0,poderes.adrenalina-dt);
     raspou = 0;
     quedaTrilho=null;
     if (queda) return deslizar(dt,real);
@@ -371,8 +410,8 @@ export async function criarMoto(cor = vermelho,modelo) {
     chassi.visible=!invencibilidade || invencibilidade%.22<.16;
     esperaRaspao=Math.max(0,esperaRaspao-dt);
     protecao = Math.max(0, protecao-dt);
-    const meta=cruzeiro+5*T.MathUtils.smoothstep(turbo,0,.24);
-    velocidade+=T.MathUtils.clamp(meta-velocidade,-dt*22,dt*(turbo ? 30 : F.aceleracao));
+    const meta=cruzeiro*(poderes.boost>0?1.35:1)+5*T.MathUtils.smoothstep(turbo,0,.24);
+    velocidade+=T.MathUtils.clamp(meta-velocidade,-dt*22,dt*(poderes.boost>0 ? 45 : turbo ? 30 : F.aceleracao));
     const x = raiz.position.x;
     defesa = Math.max(0,defesa-dt);
     derrapagem=Math.max(0,derrapagem-dt);
@@ -382,7 +421,8 @@ export async function criarMoto(cor = vermelho,modelo) {
       const lateral = Math.sign(alvo);
       const violento = Math.abs(empurrao) > 2;
       const antes=velocidade;
-      if (colidir(violento)) {
+      const protegido=violento && !protecao && !invencibilidade && usarCapacete();
+      if (!protegido && colidir(violento)) {
         raspou = lateral;
         if (violento) quedaTrilho={tipo:'trilho',lado:lateral,velocidade:antes};
       }
@@ -402,7 +442,8 @@ export async function criarMoto(cor = vermelho,modelo) {
       const tipo = arma ? 'arma' : proximo.tipo === 'chute' ? 'chute' : 'soco';
       const dados = arma ? ARMAS[arma] : COMBATE[tipo];
       tempo = dados.duracao ?? F.ataque;
-      golpe = { tipo, lado:proximo.lado, arma, alcance:dados.alcance, forca:dados.forca,
+      const fator=poderes.adrenalina>0?1.5:1;
+      golpe = { tipo, lado:proximo.lado, arma, alcance:dados.alcance, forca:dados.forca*fator, fator,
         duracao:tempo, fase:0, ativo:false };
       proximo = null;
     }
@@ -427,8 +468,10 @@ export async function criarMoto(cor = vermelho,modelo) {
     return true;
   }
   function baterNoCarro() {
+    if(usarCapacete())return false;
     integridade=Math.max(0,integridade-1);
     turbo=0;
+    return true;
   }
   function rasparCarro(lado) {
     if (esperaRaspao>0) return false;
@@ -440,7 +483,7 @@ export async function criarMoto(cor = vermelho,modelo) {
     return true;
   }
   return {
-    raiz, banco, chassi, girarRodas, simplificar, receberGolpe, atualizar, reiniciar, colidir, equipar, registrarAcertoArma,
+    poderes, coletarBonus, raiz, banco, chassi, girarRodas, simplificar, receberGolpe, atualizar, reiniciar, colidir, equipar, registrarAcertoArma,
     atualizarSalto, reiniciarSalto, iluminar, baterNoCarro, rasparCarro,
     get derrapando(){return derrapagem>0;},
     get noAr() { return noAr; },

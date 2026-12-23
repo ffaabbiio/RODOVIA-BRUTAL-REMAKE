@@ -5,20 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#251b45">
   <title>Rodovia Brutal</title>
-  <link rel="stylesheet" href="./style.css?v=33">
+  <link rel="stylesheet" href="./style.css?v=46">
   <link rel="icon" href="data:,">
   <script type="importmap">
     {
       "imports": {
-        "./js/main.js": "./js/main.js?v=39",
-        "./js/config.js": "./js/config.js?v=31",
-        "./js/combate.js": "./js/combate.js?v=33",
+        "./js/bonus.js": "./js/bonus.js?v=47",
+        "./js/main.js": "./js/main.js?v=46",
+        "./js/config.js": "./js/config.js?v=46",
+        "./js/combate.js": "./js/combate.js?v=46",
         "./js/rivais.js": "./js/rivais.js?v=31",
-        "./js/moto.js": "./js/moto.js?v=31",
-        "./js/estrada.js": "./js/estrada.js?v=33",
+        "./js/moto.js": "./js/moto.js?v=47",
+        "./js/estrada.js": "./js/estrada.js?v=46",
         "./js/controles.js": "./js/controles.js?v=32",
         "./js/personagem.js": "./js/personagem.js?v=45",
-        "./js/ui.js": "./js/ui.js?v=33",
+        "./js/ui.js": "./js/ui.js?v=46",
         "./js/ceu.js": "./js/ceu.js?v=31",
         "./js/armas.js": "./js/armas.js?v=44",
         "./js/efeitos.js": "./js/efeitos.js?v=39",
@@ -44,7 +45,7 @@
   </script>
 </head>
 <body>
-  <canvas id="jogo" aria-label="Corrida de moto em três faixas"></canvas>
+  <canvas id="jogo" aria-label="Corrida de moto em quatro faixas"></canvas>
   <div id="corrida" hidden>
   <div id="respingos" aria-hidden="true"></div>
   <div id="impacto"></div>
@@ -66,6 +67,7 @@
         </div>
       </div>
       <b id="turbo" hidden>TURBO</b>
+      <div id="poderes"><b id="nitro" hidden></b><b id="protecaoColete" hidden></b><b id="protecaoCabeca" hidden>CAPACETE</b><b id="forcaExtra" hidden></b></div>
     </div>
     <div id="odometro">
       <div id="posicao"><b id="lugar">10º</b><small> / 18</small></div>
@@ -77,6 +79,7 @@
     <button id="pausa" aria-label="Pausar"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zm8 0h4v16h-4z" fill="currentColor"/></svg></button>
     <div id="combate" role="status"><b id="equipamento">Mãos Livres</b><span id="usos">Toque: Soco | Segure: Chute</span></div>
   </header>
+  <div id="avisoBonus" role="status" hidden></div>
   <div id="marco" role="status" hidden></div>
   <div id="aviso" role="status" hidden></div>
   <div id="esquerda" class="lado" hidden></div>

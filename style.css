@@ -410,3 +410,15 @@ meter::-moz-meter-bar { background:var(--ouro); }
 }
 #respingos.ativo {animation:respingo 1s ease-out}
 @keyframes respingo {0%,12%{opacity:.78}100%{opacity:0;transform:translateY(2%)}}
+
+#poderes{position:absolute;top:calc(100% + 6px);left:12px;display:grid;gap:4px;justify-items:start;pointer-events:none;transform:skew(11deg);transform-origin:top left}
+#turbo:not([hidden]) + #poderes{margin-top:23px}
+#poderes b,#avisoBonus{background:#071426e8;border-radius:5px;padding:4px 8px;white-space:nowrap;font:italic 900 clamp(10px,1.2vw,14px) Arial,sans-serif;letter-spacing:.025em}
+#poderes b{border-left:3px solid currentColor}
+#nitro{color:#4cefff} #protecaoColete{color:#87bdff} #protecaoCabeca{color:#ffda6e} #forcaExtra{color:#ff8768}
+#avisoBonus{position:absolute;left:50%;transform:translateX(-50%);bottom:21%;color:white;padding:7px 12px;border-bottom:2px solid #50ffdf;pointer-events:none}
+@media(max-height:560px){
+  #poderes{grid-template-columns:auto auto;gap:3px}
+  #corrida:has(#poderes b:not([hidden])) .lado{top:51%}
+}
+@media(max-height:460px){#poderes{gap:2px}#poderes b{padding:2px 5px}#avisoBonus{bottom:26%}}

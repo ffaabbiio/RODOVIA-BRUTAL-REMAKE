@@ -148,7 +148,7 @@ export function criarCombate(cena,fisica) {
     // contra obstáculos. Uma raspada de arma não elimina um piloto saudável.
     r.impulso = { tempo:0, duracao, derrubaNaColisao:chute,
       velocidade:golpe.lado*golpe.forca*(arma ? 4.15 : chute ? 9.25 : 7.6) };
-    r.vida = Math.max(0,r.vida-(arma?.dano ?? Math.round(27*golpe.forca)));
+    r.vida = Math.max(0,r.vida-(arma ? Math.round(arma.dano*golpe.fator) : Math.round(27*golpe.forca)));
     r.recuperacao = duracao+.06;
     r.semDano = r.aviso = r.emPar = 0;
     r.ataque = null;
