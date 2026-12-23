@@ -58,6 +58,24 @@ export function tecido(o,mat){
   };
 }
 
+// Campo de depressões contínuo ao longo dos dez trechos do asfalto.
+// A textura pequena se repete sem saltos quando a pista é reciclada.
+function relevoAsfalto(){
+  let estado=13579;
+  const dados=new Uint8Array(64*96);
+  for(let i=0;i<dados.length;i++){
+    estado=(Math.imul(estado,1664525)+1013904223)>>>0;
+    dados[i]=estado>>>24;
+  }
+  const t=new T.DataTexture(dados,64,96,T.RedFormat);
+  t.wrapS=t.wrapT=T.RepeatWrapping;
+  t.magFilter=T.LinearFilter;
+  t.minFilter=T.LinearMipmapLinearFilter;
+  t.generateMipmaps=true;
+  t.needsUpdate=true;
+  return t;
+}
+
 export function pavimento(m,faixas){
   ajustarMapa(faixas);
   const loader=new T.TextureLoader();
@@ -73,22 +91,45 @@ export function pavimento(m,faixas){
   m.aoMap=m.roughnessMap=mapa('arm');m.aoMapIntensity=.45;
   m.roughness=.99;
   const agua=m.userData.agua={value:0};
+  const relevo=relevoAsfalto();
   m.onBeforeCompile=s=>{
     s.uniforms.faixas={value:faixas};
     s.uniforms.agua=agua;
-    s.fragmentShader='uniform float agua;uniform sampler2D faixas;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+    s.uniforms.relevoPista={value:relevo};
+    s.fragmentShader='uniform float agua;uniform sampler2D faixas,relevoPista;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 pista=vMapUv/vec2(3.,2.6);
       vec4 marcas=texture2D(faixas,pista);
       float remendo=texture2D(map,vMapUv*.287+vec2(.4,.24)).r;
       diffuseColor.rgb*=vec3(.63,.67,.74)*(.69+remendo*2.8);
-      float molhado=agua*(.55+.45*smoothstep(.05,.15,remendo));
+      float umidade=smoothstep(.08,.94,agua);
+      float molhado=umidade*(.55+.45*smoothstep(.05,.15,remendo));
+      float poca=0.;
+      if(agua>.23){
+        vec2 localPista=pista*vec2(.24,.1);
+        float fundo=.65*texture2D(relevoPista,localPista).r
+                   +.24*texture2D(relevoPista,localPista*3.).r
+                   +.11*texture2D(relevoPista,localPista*9.).r;
+        float nivelAgua=smoothstep(.23,.98,agua);
+        float borda=.91-.275*nivelAgua;
+        poca=smoothstep(borda-.028,borda+.033,fundo)*nivelAgua;
+        poca*=smoothstep(.017,.069,min(pista.x,1.-pista.x));
+      }
       diffuseColor.rgb*=1.-.52*molhado;
       diffuseColor.rgb=mix(diffuseColor.rgb,marcas.rgb,marcas.a);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor+.18*remendo-.19*marcas.a,.33,.96);
-      roughnessFactor=mix(roughnessFactor,.19,molhado);
+      roughnessFactor=clamp(roughnessFactor+.18*remendo-.1*marcas.a,.79,.99);
+      roughnessFactor=mix(roughnessFactor,.54,molhado);
+      roughnessFactor=mix(roughnessFactor,.13,poca);
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      normal=normalize(mix(normal,nonPerturbedNormal,.96*poca));
+    `).replace('#include <opaque_fragment>',`
+      outgoingLight-=reflectedLight.directSpecular*(.68*umidade);
+      #include <opaque_fragment>
+      // O alvo intermediário é opaco. O alfa identifica só o piso molhado.
+      gl_FragColor.a=1.-umidade*(.17+.64*poca);
     `);
   };
 }

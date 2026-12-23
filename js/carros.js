@@ -13,7 +13,8 @@ const pintura=new T.MeshPhysicalMaterial({vertexColors:true,roughness:.26,metaln
 const vidro=new T.MeshStandardMaterial({vertexColors:true,roughness:.135,metalness:.63,envMapIntensity:1.45});
 const acabamento=new T.MeshStandardMaterial({vertexColors:true,roughness:.58,metalness:.21});
 const pisca=new T.MeshBasicMaterial({color:new T.Color(4,1.22,.016)});
-const caixaSeta=new T.BoxGeometry(.235,.062,.041);
+const luzFreio=new T.MeshBasicMaterial({vertexColors:true,color:new T.Color(4,2,1)});
+const caixaSeta=new T.BoxGeometry(.26,.081,.045);
 
 // Seções de largura variável, com vincos longitudinais e cantos arredondados.
 function casca(f,cor,secoes){
@@ -143,6 +144,12 @@ export function criarCarro(cor,i,luzes){
   const m=lata.malha(pintura),sinal=new T.Mesh(caixaSeta,pisca);
   m.name=p.nome;
   sinal.name='Seta';sinal.visible=false;
+  sinal.position.set(0,b-.055,2.13);
+  const luzesFreio=formas();
+  for(const lado of [-1,1])luzesFreio.caixa(0xff1422,lado*.65,b-.135,2.124,.37,.082,.026);
+  luzesFreio.caixa(0xff2633,0,h-.066,t+.167,.44,.048,.03);
+  const freio=luzesFreio.malha(luzFreio);
+  freio.name='Freio';freio.visible=false;
   m.add(janela.malha(vidro),f.malha(acabamento),led.malha(luzes));
   m.traverse(o=>{o.layers.enable(9);o.castShadow=o.receiveShadow=o.material!==luzes;});
   // Uma única malha fosca substitui as peças pequenas no horizonte.
@@ -155,6 +162,6 @@ export function criarCarro(cor,i,luzes){
   longe.visible=false;
   const farois=m.children[2];
   grupo.name=p.nome;
-  grupo.add(m,longe,farois,sombra(3.59,6.42),sinal);
+  grupo.add(m,longe,farois,sombra(3.59,6.42),sinal,freio);
   return grupo;
 }

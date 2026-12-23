@@ -1,3 +1,4 @@
+import { criarTransito } from './transito.js';
 import { criarBonus } from './bonus.js';
 import {criarCarro} from './carros.js';
 import {pavimento} from './materiais.js';
@@ -304,7 +305,7 @@ export function criarEstrada(cena) {
     modelo.visible=false;
     cena.add(modelo);
     const o={ tipo,modelo,raio,alto,largura,velocidade:0,atingido:true,metros:Infinity,
-      seta:modelo.getObjectByName('Seta') };
+      freio:modelo.getObjectByName('Freio'),seta:modelo.getObjectByName('Seta') };
     objetos.push(o);
     return o;
   }
@@ -316,8 +317,9 @@ export function criarEstrada(cena) {
   for(let i=0;i<2;i++) {
     const modelo=moldeRampa.clone();
     cena.add(modelo);
-    rampas.push({modelo,par:[veiculo(i+1),veiculo(i+4)]});
+    rampas.push({modelo});
   }
+  const atualizarTransito=criarTransito(trafego,rampas);
   const bonus=criarBonus(cena,posicionar);
   const itens = Array.from({length:Math.ceil((fim+8)/COMBATE.intervaloColeta)},criarColetavel);
   cena.add(...itens.map(item => item.raiz));
@@ -353,36 +355,36 @@ export function criarEstrada(cena) {
   const sortearFaixa=()=>Math.floor(Math.random()*P.faixas)-1.5;
   const faixaCarro=()=>Math.random()<.5 ? .5 : 1.5;
   function colocar(o,metros,pista,velocidade=0) {
+    if(velocidade>0){
+      // O carro entra a montante com tempo para sinalizar ou já após a rampa.
+      while(true){
+        const r=rampas.find(r=>Math.abs(r.x-pista*faixa)<2.7 && metros>r.metros-42 && metros<r.metros+8);
+        if(r){metros=r.metros+8;continue;}
+        const vizinho=trafego.find(c=>c!==o && !c.atingido && c.velocidade>=0 &&
+          Math.abs(c.metros-metros)<13.99 && (Math.abs(c.x-pista*faixa)<2.2 || c.mudanca?.destino===pista*faixa));
+        if(!vizinho)break;
+        metros=vizinho.metros+14;
+      }
+    }
     o.metros=metros;
     o.x=pista*faixa;
     o.velocidade=velocidade;
     o.atingido=false;
     o.mudanca=null;
     o.podeMudar=velocidade>0 && Math.random()<nivel.troca;
-    if (o.seta) o.seta.visible=false;
+    o.sinal=0;
+    if (o.seta) o.seta.visible=o.freio.visible=false;
   }
   function agendarRampa(r,metros,primeira=false) {
     r.metros=metros;
     r.x=(primeira ? .5 : faixaCarro())*faixa;
-    r.fechado=nivel.numero>=3 && (primeira || Math.random()<.76);
-    for (const o of r.par) { o.atingido=true; o.metros=Infinity; }
-  }
-  // A dupla avança à velocidade da fila. Calcula a posição de encontro
-  // no alto do salto, deixando a faixa da esquerda para uma possível fuga.
-  function fecharTrecho(r,s) {
-    r.fechado=false;
-    const ritmo=velocidadeBase(r.metros);
-    const alvo=r.metros+(ritmo-13)*.44-(r.metros-s)*13/ritmo;
-    let metros=alvo;
-    for (const o of trafego) {
-      if (o.atingido || o.velocidade<0) continue;
-      if (Math.abs(o.metros-alvo)<8) metros=o.metros+(o.metros<alvo?8:-8);
-    }
-    r.par.forEach((o,i)=>{
-      colocar(o,metros,i+.5,13);
-      o.comboio=true;
-      o.podeMudar=false;
-    });
+    // Uma rampa nova ainda está fora de vista. Não a materialize
+    // embaixo de um carro nem no destino de uma troca já iniciada.
+    const ocupado=x=>trafego.some(c=>!c.atingido && c.velocidade>=0 &&
+      c.metros>r.metros-42 && c.metros<r.metros+8 &&
+      (Math.abs(c.x-x)<2.7 || c.mudanca?.destino===x));
+    if(ocupado(r.x))r.x=r.x>faixa ? .5*faixa : 1.5*faixa;
+    while(ocupado(r.x))r.metros+=12;
   }
   function definirNivel(novo,s,reinicio=false) {
     const anterior=nivel;
@@ -390,6 +392,14 @@ export function criarEstrada(cena) {
     if (reinicio) {
       curvas=nivel.curvas; relevo=nivel.relevo;
       for (const o of objetos) { o.atingido=true; o.metros=Infinity; o.modelo.visible=false; }
+      agendarRampa(rampas[0],s+76,true);
+      agendarRampa(rampas[1],s+76+nivel.intervaloRampa);
+    } else {
+      // Preserva rampas que já entraram no campo de visão.
+      const primeira=rampas[0].metros<rampas[1].metros ? rampas[0] : rampas[1];
+      if (primeira.metros>s+fim) agendarRampa(primeira,s+fim);
+      const outra=primeira===rampas[0]?rampas[1]:rampas[0];
+      if (outra.metros>s+fim) agendarRampa(outra,primeira.metros+nivel.intervaloRampa);
     }
     const mesma=nivel.carros-nivel.contramao;
     for(let i=0;i<nivel.carros;i++) {
@@ -399,31 +409,19 @@ export function criarEstrada(cena) {
       const o=trafego[contra ? trafego.length-1-(i-mesma) : i];
       if (!reinicio && Number.isFinite(o.metros)) continue;
       let d=contra ? 75+(i-mesma)*fim/nivel.contramao : 40+i*fim/mesma;
-      const pista=contra ? -.5-(i-mesma)%2 : faixaCarro();
+      const externa=reinicio && i<3 && !contra && d<165;
+      const pista=contra ? -.5-(i-mesma)%2 : externa ? 1.5 : faixaCarro();
       if (!reinicio) {
         d=Math.max(145,d);
         while (trafego.some(a=>Math.abs(a.metros-s-d)<22 && Math.abs(a.x-pista*faixa)<1.8)) d+=22;
       }
       colocar(o,s+d,pista,contra?-17:13);
       // Os primeiros carros na faixa externa deixam a aterrissagem livre.
-      if (reinicio && i<3 && !contra && d<165) {
-        o.x=1.5*faixa;
-        o.podeMudar=false;
-      }
+      if(externa)o.podeMudar=false;
       if (reinicio && i===3 && !contra && nivel.troca) o.podeMudar=true;
     }
     for (let i=0;i<nivel.obstaculos;i++) {
       if (reinicio || i>=anterior.obstaculos) colocar(obstaculos[i],s+148+i*79,i%2 ? 1.5 : -.5);
-    }
-    if (reinicio) {
-      agendarRampa(rampas[0],s+76,true);
-      agendarRampa(rampas[1],s+76+nivel.intervaloRampa);
-    } else {
-      // Preserva rampas que já entraram no campo de visão.
-      const primeira=rampas[0].metros<rampas[1].metros ? rampas[0] : rampas[1];
-      if (primeira.metros>s+fim) agendarRampa(primeira,s+fim);
-      const outra=primeira===rampas[0]?rampas[1]:rampas[0];
-      if (outra.metros>s+fim) agendarRampa(outra,primeira.metros+nivel.intervaloRampa);
     }
   }
 
@@ -444,39 +442,19 @@ export function criarEstrada(cena) {
     grupo.rotation.y=centro(s,d-.5)-centro(s,d+.5);
   }
 
-  function trocarFaixa(o,d,dt) {
-    if (!o.mudanca && o.podeMudar && d<Math.max(95,velocidadeBase(o.metros)*2.65)) {
-      o.podeMudar=false;
-      const lado=o.x>faixa ? -1 : 1;
-      const destino=o.x+lado*faixa;
-      const livre=d>30 && !objetos.some(a=>a!==o && !a.atingido &&
-        Math.abs(a.metros-o.metros)<19 && Math.abs(a.x-destino)<1.8);
-      if (livre) {
-        o.mudanca={origem:o.x,destino,tempo:0};
-        o.seta.position.set(lado*.719,.672,2.115);
-      }
-    }
-    const m=o.mudanca;
-    if (!m) return;
-    m.tempo+=dt;
-    o.seta.visible=m.tempo<1.88 && m.tempo%.32<.19;
-    o.x=T.MathUtils.lerp(m.origem,m.destino,T.MathUtils.smoothstep(m.tempo,1,1.9));
-    if (m.tempo>=1.9) o.mudanca=null;
-  }
-
   function reciclar(o,s) {
     const carro=o.tipo==='carro';
     const fila=carro?trafego:obstaculos;
     const limite=carro?nivel.carros:nivel.obstaculos;
     let ultimo=s+210;
     for (const outro of fila) {
-      if (Number.isFinite(outro.metros) && outro.velocidade===o.velocidade) ultimo=Math.max(ultimo,outro.metros);
+      if (Number.isFinite(outro.metros) && (outro.velocidade<0)===(o.velocidade<0)) ultimo=Math.max(ultimo,outro.metros);
     }
     const total=carro ? (o.velocidade<0?nivel.contramao:nivel.carros-nivel.contramao) : limite;
     const metros=ultimo+(fim+16)/total;
     let pista=carro ? (o.velocidade<0?-faixaCarro():faixaCarro()) : sortearFaixa();
     if (!carro && rampas.some(r=>Math.abs(r.metros-metros)<60)) pista=-1.5;
-    colocar(o,metros,pista,o.velocidade);
+    colocar(o,metros,pista,carro && o.velocidade>=0 ? 13 : o.velocidade);
   }
   function avancarSalto(moto,metros,x,ritmo,dt) {
     if (moto.caindo) return false;
@@ -499,8 +477,6 @@ export function criarEstrada(cena) {
       const lado=Math.sign(dx) || (x>0 ? -1 : 1);
       if (dianteira && (Math.abs(dx)<=1 || empurrado)) {
         carro.podeMudar=false;
-        carro.mudanca=null;
-        carro.seta.visible=false;
         return {carro,lado,direto:true};
       }
       lateral={carro,lado,direto:false};
@@ -532,7 +508,6 @@ export function criarEstrada(cena) {
         agendarRampa(r,ultima+nivel.intervaloRampa*(.87+.26*Math.random()));
       }
       const d=r.metros-s;
-      if (moto && r.fechado && d<fim) fecharTrecho(r,s);
       r.modelo.visible=!!moto && d<fim && d>-10;
       if (r.modelo.visible) posicionar(r.modelo,s,d,r.x);
     }
@@ -553,10 +528,11 @@ export function criarEstrada(cena) {
       posicionar(teste,s,dados.metros-s,dados.x);
       if (!moto.caindo) teste.removeFromParent();
     }
+    atualizarTransito(s,dt);
     for (const o of objetos) {
       o.metros+=dt*o.velocidade;
       let d=o.metros-s;
-      if (d < -14 && !o.comboio) {
+      if (d < -14) {
         reciclar(o,s);
         d=o.metros-s;
       }
@@ -569,7 +545,6 @@ export function criarEstrada(cena) {
         simples.visible=!perto;
         contato.visible=d<85;
       }
-      if (o.velocidade>0) trocarFaixa(o,d,dt);
       posicionar(o.modelo,s,d,o.x);
       if (o.velocidade<0) o.modelo.rotation.y+=Math.PI;
     }
@@ -578,13 +553,10 @@ export function criarEstrada(cena) {
       const contato=contatoCarro(s,moto.raiz.position.x,moto.altura,velocidade,dt);
       if (contato?.direto) {
         const {carro,lado}=contato;
-        // Mantém a malha e a caixa do Cannon na posição do primeiro impacto.
-        carro.metros=s+carro.raio;
-        posicionar(carro.modelo,s,carro.raio,carro.x);
-        if (carro.velocidade<0) carro.modelo.rotation.y+=Math.PI;
+        // Preserve a posição real do carro, inclusive quando freia na fila.
         impacto=true;
         if(moto.baterNoCarro())ejecao={tipo:'carro',velocidade,lado,
-          carro:{origem:carro,x:carro.x,z:-carro.raio,velocidade:carro.velocidade}};
+          carro:{origem:carro,x:carro.x,z:s-carro.metros,velocidade:carro.velocidade}};
       } else if (contato) {
         if (moto.rasparCarro(contato.lado)) raspao=contato;
       } else {

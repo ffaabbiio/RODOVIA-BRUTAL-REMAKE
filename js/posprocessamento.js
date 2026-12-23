@@ -58,7 +58,8 @@ export function pipeline(r){
       vec3 obj=texture2D(vel,p).xyz;
       bool movel=modo>=2&&abs(obj.z-d)<.035*d&&obj.z>.1;
       if(movel)v=obj.xy;
-      vec3 c=texture2D(mapa,p).rgb;
+      vec4 amostra=texture2D(mapa,p);
+      vec3 c=amostra.rgb;
       float periferia=smoothstep(.09,.5,length(p-vec2(.5,.41)));
       vec2 blur=clamp(v,-.041,.041)*rapidez*(.08+.59*periferia);
       float bokeh=foco>0.?smoothstep(1.4,5.,abs(d-foco))*1.82:0.;
@@ -77,8 +78,13 @@ export function pipeline(r){
       }
       c=mix(c,soma/float(taps+1),clamp(.14+bokeh+length(blur/passo)*.18,.14,1.));
       c*=1.-sombra*(modo==1?.034:.055);
-      if(modo>=2&&abs(pos.y)<.09&&d<24.&&!movel){
-        vec3 refl=reflect(normalize(pos-olho),vec3(0.,1.,0.));
+      // O alfa do asfalto acompanha as curvas e o relevo, inclusive em aclives.
+      float pisoMolhado=1.-amostra.a;
+      vec3 plano=cross(dFdx(pos),dFdy(pos));
+      if(agua>.08 && pisoMolhado>.004 && d<28. && !movel &&
+         (modo>=2 || pisoMolhado>.34) && plano.y>0.){
+        vec3 normalPista=normalize(plano);
+        vec3 refl=reflect(normalize(pos-olho),normalPista);
         for(int i=1;i<=14;i++){
           float t=float(i);
           vec4 q=proj*vec4(pos+refl*(.07*t*t),1.);
@@ -86,7 +92,9 @@ export function pipeline(r){
           if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))break;
           float gap=q.w-profundidade(uv);
           if(gap>0.&&gap<.26+t*.12){
-            c+=min(texture2D(mapa,uv).rgb,vec3(3.))*(.095+.25*agua)*pow(1.-refl.y,2.);
+            float peso=pisoMolhado*(1.-smoothstep(17.,28.,d));
+            peso*=pow(1.-clamp(dot(refl,normalPista),0.,1.),1.55);
+            c=mix(c,min(texture2D(mapa,uv).rgb,vec3(3.)),peso);
             break;
           }
         }
