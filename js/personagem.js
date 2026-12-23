@@ -136,11 +136,29 @@ function cadeia(pai, primeiro, segundo, fim, ponta, sinal, referencia, clavicula
     for (const angulo of [.42,1.38,2.22]) {
       if (!osso) break;
       paiDedo = junta(osso,paiDedo);
-      dedos.push({ juntaDedo:paiDedo, angulo });
+      dedos.push({ juntaDedo:paiDedo, angulo, base:osso===dedo });
       osso = osso.children.find(filho => filho.isBone);
     }
   }
-  function resolver(alvo, direcao, fechar = 0) {
+  // A palma vai do pulso à média dos nós dos dedos. Nos modelos com
+  // dedos unidos, a cadeia do indicador representa toda a mão.
+  const palma=new V(), transversal=new V(0,0,-1);
+  const bases=dedos.filter(d=>d.base).sort((a,b)=>a.juntaDedo.origem.z-b.juntaDedo.origem.z);
+  for(const d of bases)palma.add(d.juntaDedo.origem).sub(c.origem);
+  if(bases.length)palma.divideScalar(bases.length);
+  const comprimentoPalma=palma.length();
+  if(comprimentoPalma)palma.normalize();
+  else palma.copy(eixoFinal||new V(sinal,0,0));
+  if(bases.length>1)transversal.subVectors(bases[0].juntaDedo.origem,bases.at(-1).juntaDedo.origem);
+  transversal.addScaledVector(palma,-transversal.dot(palma)).normalize();
+  const eixoCabo=transversal.clone().multiplyScalar(sinal);
+  const normal=new V().crossVectors(eixoCabo,palma);
+  const basePalma=new Q().setFromRotationMatrix(new T.Matrix4().makeBasis(eixoCabo,palma,normal)).invert();
+  const pega=new V(0,-.55,-.835).normalize();
+  const alinhar=new Q().setFromAxisAngle(new V(1,0,0),Math.atan2(pega.z,pega.y)).multiply(basePalma);
+  const centro=pega.clone().multiplyScalar(T.MathUtils.clamp(comprimentoPalma*.89,.095,.145))
+    .addScaledVector(new V(0,-pega.z,pega.y),.046);
+  function resolver(alvo, direcao, fechar = 0, punho=null,livre=1) {
     posicionar(alvo);
     eixo.subVectors(alvo,a.pos);
     const d = T.MathUtils.clamp(eixo.length(),Math.abs(l1-l2)+.001,l1+l2-.0001);
@@ -156,11 +174,24 @@ function cadeia(pai, primeiro, segundo, fim, ponta, sinal, referencia, clavicula
     b.giro.setFromUnitVectors(bc,segmento.normalize());
     b.aplicar();
     c.posicionar();
-    if (eixoFinal) c.giro.setFromUnitVectors(eixoFinal,direcao.normalize());
+    if(punho){
+      // Gira mão e cabo juntos para evitar uma dobra brusca no pulso.
+      eixo.copy(pega).applyQuaternion(punho);
+      segmento.subVectors(c.pos,b.pos).normalize();
+      const angulo=eixo.angleTo(segmento);
+      if(angulo>.72){
+        dobra.crossVectors(eixo,segmento).normalize();
+        ajuste.setFromAxisAngle(dobra,livre*Math.min(.59,angulo-.72));
+        punho.premultiply(ajuste);
+      }
+      c.giro.copy(punho).multiply(alinhar);
+    }
+    else if (eixoFinal) c.giro.setFromUnitVectors(eixoFinal,direcao.normalize());
     else c.giro.copy(b.giro);
     c.aplicar();
     if (dedos.length) {
-      eixo.set(direcao.z,0,-direcao.x).normalize();
+      if(punho)eixo.set(1,0,0).applyQuaternion(punho);
+      else eixo.set(direcao.z,0,-direcao.x).normalize();
       for (const {juntaDedo,angulo} of dedos) {
         juntaDedo.giro.setFromAxisAngle(eixo,angulo*fechar).multiply(c.giro);
         juntaDedo.aplicar();
@@ -168,7 +199,7 @@ function cadeia(pai, primeiro, segundo, fim, ponta, sinal, referencia, clavicula
     }
     return c.pos;
   }
-  return { resolver, posicionar, inicio:a, extremidade:c, comprimento:l1+l2, tamanho };
+  return { resolver, posicionar, centro, inicio:a, extremidade:c, comprimento:l1+l2, tamanho };
 }
 
 function preparar(modelo, ossos) {
@@ -500,21 +531,30 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
 
   // Compensa a orientação de repouso e a escala do GLB. O cabo é filho
   // direto do osso e permanece na palma mesmo com a moto inclinada.
-  function empunhar(parte, angulo, inclinacao) {
+  function empunhar(parte) {
     const {mao,braco,escalaMao,s} = parte;
     if (arma.parent !== mao) mao.add(arma);
     const juntaMao = braco.extremidade;
     inversaMao.copy(juntaMao.giro).multiply(juntaMao.base).invert();
     const tamanho = Math.max(.88,alcance);
 
-    orientacao.setFromEuler(euler.set(0,-s*angulo,s*inclinacao,'YXZ'));
+
     arma.quaternion.copy(inversaMao).multiply(orientacao);
-    arma.position.copy(direcao).multiplyScalar(.09/escalaMao).applyQuaternion(inversaMao);
+    arma.position.copy(braco.centro).applyQuaternion(orientacao).applyQuaternion(inversaMao).divideScalar(escalaMao);
     arma.scale.set(s*tamanho,tamanho,tamanho).divideScalar(escalaMao);
     arma.visible = !queda;
   }
   const alvo = new V(), direcao = new V(), destino = new V();
-  const euler = new T.Euler();
+  // A ponta cruza o guidão para dentro. O centro do cabo fica sobre a
+  // manopla, com uma pequena folga para a mão que continua pilotando.
+  const repouso=new Q().setFromEuler(new T.Euler(.58,0,Math.PI,'ZXY'));
+  const erguida=new Q(), arcoArma=new Q(), euler=new T.Euler();
+  for(const p of partes){
+    const apoio=lados ? lados[p.s<0?0:1].mao.clone().sub(offset) : p.pulso.clone();
+    apoio.y+=.052;
+    apoio.z-=.034;
+    p.apoioArma=apoio.sub(p.braco.centro.clone().applyQuaternion(repouso));
+  }
   let relogio=0, curva=0, queda=null, alcance=1;
 
   function montar() {
@@ -570,13 +610,13 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
     // O ombro inicia o giro, o cotovelo abre e o pulso acompanha por último.
     const armado=tipo==='arma' && arma;
     const pesado=ataque?.arma==='chave'||ataque?.arma==='caibro';
-    const prepararGolpe=armado ? suavizar(fase/.21)*(1-suavizar((fase-.2)/.23)) : 0;
-    const varrer=armado ? suavizar((fase-.16)/.27)*suavizar((.89-fase)/.31) : 0;
-    const seguir=armado ? suavizar((fase-.46)/.25)*suavizar((1-fase)/.29) : 0;
+    const prepararGolpe=armado ? suavizar(fase/.19)*suavizar((.46-fase)/.27) : 0;
+    const varrer=armado ? suavizar((fase-.10)/.31)*suavizar((.83-fase)/.28) : 0;
+    const seguir=armado ? suavizar((fase-.38)/.28)*suavizar((1-fase)/.34) : 0;
     const inclinar = curva*(ficha?.categoria === 'vespa' ? .13 : .18) + vibracao
       + lado*(chute ? .22*abrir : armado ? (.08*prepararGolpe-.18*varrer-.09*seguir)*balanco : -golpe*.16*balanco);
     const flexao = rad(tronco) + vibracao - subir*rad(tronco < -45 ? 5 : 13);
-    const torcao = lado*(chute ? -.15*abrir : armado ? (-.29*prepararGolpe+.22*varrer+.31*seguir)*balanco : golpe*(soco ? -.27 : -.36)*balanco);
+    const torcao = lado*(chute ? -.15*abrir : armado ? (.28*prepararGolpe-.08*varrer-.31*seguir)*balanco : golpe*(soco ? -.27 : -.36)*balanco);
     inclinarTronco(flexao,torcao,inclinar,lado*abrir);
     pescoco?.girar(flexao*.42,torcao,inclinar*(1-.35*subir));
     cabeca.girar(rad(pose.cabeca)+vibracao*1.5,torcao*1.36,inclinar*(.55-.35*subir));
@@ -623,30 +663,41 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
       perna.resolver(alvo,direcao);
       alvo.copy(pulso).sub(deslocamento);
       direcao.set(s*.08,-.32,-1);
-      let angulo=.24, elevacao=1.06;
+      let livre=0;
       if (segura) {
-        const ombro=braco.posicionar(pulso);
-        const carga=pesado ? .18 : .26;
-        // Alvos relativos ao ombro respeitam os comprimentos de cada piloto.
-        alvo.set(s*.44,-.22,-.43);
-        alvo.lerp(destino.set(s*.54,carga,.28),prepararGolpe);
-        alvo.lerp(destino.set(s*.967,-.055,.16-.37*suavizar((fase-.31)/.3)),varrer);
-        alvo.lerp(destino.set(s*.5,-.34,-.62),seguir);
-        alvo.multiplyScalar(braco.comprimento).add(ombro);
-        const pulsoAtivo=armado ? suavizar((fase-.19)/.25)*suavizar((.86-fase)/.26) : 0;
-        angulo+=.57*prepararGolpe-(.03+.46*suavizar((fase-.33)/.26))*pulsoAtivo-.95*seguir;
-        elevacao+=(pesado ? .13 : .25)*prepararGolpe-1.12*pulsoAtivo-.77*seguir;
-        direcao.set(s*.66,.42,-.21).lerp(destino.set(s*.55,.62,.2),prepararGolpe);
-        direcao.lerp(destino.set(s*.94,-.08,-.18),varrer);
-        direcao.lerp(destino.set(s*.5,-.31,-.69),seguir);
+        const ombro=braco.posicionar(parte.apoioArma);
+        // Eleva primeiro o cotovelo e empurra a mão à frente. A volta
+        // passa pela guarda alta, evitando cruzar a moto com a ponta baixa.
+        const levantar=armado ? suavizar(fase/.21)*suavizar((1-fase)/.19) : 0;
+        const avancar=armado ? suavizar((fase-.12)/.22)*suavizar((.89-fase)/.22) : 0;
+        const giro=suavizar((fase-.18)/.49);
+        const arco=-1.21+2.16*giro;
+        const raio=.76+.20*varrer;
+        alvo.copy(parte.apoioArma);
+        destino.set(s*.36,pesado ? .08 : .15,-.79).multiplyScalar(braco.comprimento).add(ombro);
+        alvo.lerp(destino,levantar);
+        destino.set(s*raio*Math.cos(arco),.14-.27*giro-.15*seguir,raio*Math.sin(arco));
+        alvo.lerp(destino.multiplyScalar(braco.comprimento).add(ombro),avancar);
+        // O pulso acompanha o ombro com atraso, mantendo o cabo na palma.
+        const atraso=pesado ? .04 : .022;
+        const levantarPonta=armado ? suavizar((fase-.018)/.21)*suavizar((1-fase)/.15) : 0;
+        livre=armado ? suavizar((fase-.15)/.23)*suavizar((.85-fase)/.24) : 0;
+        const angulo=-1.39+2.55*suavizar((fase-.17-atraso)/.51);
+        const elevacao=.58-.36*varrer-.62*seguir;
+        erguida.setFromEuler(euler.set(-.55,s*1.55,s*.83,'YXZ'));
+        arcoArma.setFromEuler(euler.set(0,-s*angulo,s*elevacao,'YXZ'));
+        // Termine a rotação lateral antes de deitar a arma sobre o guidão.
+        // Interpolar primeiro a guarda impede que o pulso inverta o giro.
+        erguida.slerp(arcoArma,livre);
+        orientacao.copy(erguida).slerp(repouso,1-levantarPonta);
       } else if (ataca && soco) {
         const ombro = braco.posicionar(pulso);
         destino.set(s*Math.cos(-.06),.02,Math.sin(-.06));
         alvo.lerp(destino.multiplyScalar(braco.comprimento*.986).add(ombro),golpe);
         direcao.lerp(destino.set(s*Math.cos(-.06),.02,Math.sin(-.06)),golpe);
       }
-      braco.resolver(alvo,direcao,soco && ataca ? 1+golpe*.62 : 1);
-      if (segura) empunhar(parte,angulo,elevacao);
+      braco.resolver(alvo,direcao,segura ? 1.51 : soco && ataca ? 1+golpe*.62 : 1,segura ? orientacao : null,livre);
+      if (segura) empunhar(parte);
     }
   }
   function reiniciar() {

@@ -38,7 +38,8 @@ function construir(tipo) {
     }
     case 'cabra': {
       const tinta=0x9d3028;
-      haste(tinta,-.108,.79,.034,.034,8);
+      haste(tinta,-.108,.15,.032,.032,8);
+      haste(tinta,.15,.79,.032,.034,8);
       perfil(aco,[[-.1,.026],[-.222,-.035],[-.224,-.047],[-.1,-.026]],.056,.004);
       punho(-.09,.164,.036,0x292b2d);
       haste(ferro,.165,.18,.037);
@@ -66,7 +67,7 @@ function construir(tipo) {
       break;
     }
     case 'caibro': {
-      perfil(0xa46a3e,[[-.18,-.052],[1.145,-.052],[1.185,-.033],[1.121,-.018],[1.156,.008],[1.102,.018],[1.17,.057],[-.18,.057]],.078,.005);
+      perfil(0xa46a3e,[[-.18,-.052],[.08,-.052],[.22,-.052],[1.145,-.052],[1.185,-.033],[1.121,-.018],[1.156,.008],[1.102,.018],[1.17,.057],[.22,.057],[.08,.057],[-.18,.057]],.078,.005);
       for(const s of [-1,1]){
         for(let i=0;i<3;i++)f.oval(i===1?0x59321b:0x80502c,.53+i*.009,.015,s*.045,.065-i*.019,.019-i*.005,.0015);
         for(const x of [.27,.97])f.tubo(ferro,[x,0,s*.044],[x,0,s*.05],.012,.015,8);
@@ -91,6 +92,14 @@ function construir(tipo) {
     `);
   };
   const modelo=f.malha(mat);
+  // Estreita só a pega, preservando o comprimento e a cabeça da arma.
+  const pos=modelo.geometry.attributes.position;
+  const fator={bastao:.9,cabra:.78,chave:.7,caibro:.59}[tipo];
+  for(let i=0;i<pos.count;i++){
+    const x=tipo==='caibro' ? pos.getX(i) : Math.abs(pos.getX(i));
+    const k=T.MathUtils.lerp(fator,1,T.MathUtils.smoothstep(x,.09,.22));
+    pos.setXYZ(i,pos.getX(i),pos.getY(i)*k,pos.getZ(i)*k);
+  }
   modelo.name=ARMAS[tipo].nome;
   modelo.castShadow=true;
   return modelo;
