@@ -5,36 +5,37 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#251b45">
   <title>Rodovia Brutal</title>
-  <link rel="stylesheet" href="./style.css?v=30">
+  <link rel="stylesheet" href="./style.css?v=31">
   <link rel="icon" href="data:,">
   <script type="importmap">
     {
       "imports": {
-        "./js/main.js": "./js/main.js?v=30",
-        "./js/config.js": "./js/config.js?v=30",
-        "./js/combate.js": "./js/combate.js?v=30",
-        "./js/rivais.js": "./js/rivais.js?v=30",
-        "./js/moto.js": "./js/moto.js?v=30",
-        "./js/estrada.js": "./js/estrada.js?v=30",
-        "./js/controles.js": "./js/controles.js?v=30",
-        "./js/personagem.js": "./js/personagem.js?v=30",
-        "./js/ui.js": "./js/ui.js?v=30",
-        "./js/ceu.js": "./js/ceu.js?v=30",
-        "./js/armas.js": "./js/armas.js?v=30",
-        "./js/ragdoll.js": "./js/ragdoll.js?v=30",
+        "./js/main.js": "./js/main.js?v=31",
+        "./js/config.js": "./js/config.js?v=31",
+        "./js/combate.js": "./js/combate.js?v=31",
+        "./js/rivais.js": "./js/rivais.js?v=31",
+        "./js/moto.js": "./js/moto.js?v=31",
+        "./js/estrada.js": "./js/estrada.js?v=31",
+        "./js/controles.js": "./js/controles.js?v=31",
+        "./js/personagem.js": "./js/personagem.js?v=31",
+        "./js/ui.js": "./js/ui.js?v=31",
+        "./js/ceu.js": "./js/ceu.js?v=31",
+        "./js/armas.js": "./js/armas.js?v=31",
+        "./js/ragdoll.js": "./js/ragdoll.js?v=31",
         "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js",
-        "./js/audio.js": "./js/audio.js?v=30",
-        "./js/placar.js": "./js/placar.js?v=30",
-        "./js/qualidade.js": "./js/qualidade.js?v=30",
-        "./js/entorno.js": "./js/entorno.js?v=30",
-        "./js/materiais.js": "./js/materiais.js?v=30",
-        "./js/movimento.js": "./js/movimento.js?v=30",
-        "./js/particulas.js": "./js/particulas.js?v=30",
-        "./js/posprocessamento.js": "./js/posprocessamento.js?v=30",
-        "./js/sombras.js": "./js/sombras.js?v=30",
-        "./js/estudio.js": "./js/estudio.js?v=30",
-        "./js/carros.js": "./js/carros.js?v=30",
-        "./js/defensa.js": "./js/defensa.js?v=30",
+        "./js/audio.js": "./js/audio.js?v=31",
+        "./js/placar.js": "./js/placar.js?v=31",
+        "./js/qualidade.js": "./js/qualidade.js?v=31",
+        "./js/entorno.js": "./js/entorno.js?v=31",
+        "./js/materiais.js": "./js/materiais.js?v=31",
+        "./js/movimento.js": "./js/movimento.js?v=31",
+        "./js/particulas.js": "./js/particulas.js?v=31",
+        "./js/posprocessamento.js": "./js/posprocessamento.js?v=31",
+        "./js/sombras.js": "./js/sombras.js?v=31",
+        "./js/estudio.js": "./js/estudio.js?v=31",
+        "./js/carros.js": "./js/carros.js?v=31",
+        "./js/defensa.js": "./js/defensa.js?v=31",
+        "./js/tempo.js": "./js/tempo.js?v=31",
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
       }
@@ -145,7 +146,8 @@
           <button id="salvar" type="submit">SALVAR RECORDE</button>
         </form>
       </div>
-      <button id="grafPausa" class="graficos"></button>
+      <div class="preferencias"><button id="grafPausa" class="graficos"></button>
+      <button id="climaPausa" type="button"></button></div>
       <button id="voltar">CONTINUAR</button>
       <button id="sair">VOLTAR AO MENU INICIAL</button>
     </section>

@@ -360,10 +360,10 @@ meter::-moz-meter-bar { background:var(--ouro); }
   #menu.final button { margin-top:10px; padding:11px 4px; }
 }
 
-#grafGaragem,#menu #grafPausa {font:italic 900 12px Arial,sans-serif;color:#bfe7ff;border:1px solid #99d7ff66;
+#grafGaragem,#menu #grafPausa,#menu #climaPausa {font:italic 900 12px Arial,sans-serif;color:#bfe7ff;border:1px solid #99d7ff66;
   background:#0c192bea;border-radius:20px;padding:10px 14px;text-transform:uppercase}
 #grafGaragem {position:absolute;top:max(5vh,env(safe-area-inset-top));right:calc(5vw + 136px)}
-#grafGaragem.foco,#menu #grafPausa.foco {border-color:#ffce38;color:#ffce38}
+#grafGaragem.foco,#menu #grafPausa.foco,#menu #climaPausa.foco {border-color:#ffce38;color:#ffce38}
 #menu.final #grafPausa,#menu.placar #grafPausa {display:none}
 @media(max-width:680px),(max-aspect-ratio:11/10){
  #grafGaragem {top:calc(max(2.3vh,env(safe-area-inset-top)) + 40px);right:5vw;font-size:10px;padding:7px 10px}
@@ -377,3 +377,8 @@ meter::-moz-meter-bar { background:var(--ouro); }
  #grafGaragem{top:3vh;right:calc(5vw + 117px);font-size:10px;padding:8px 10px}
  #verPlacar{top:3vh;font-size:10px;padding:6px 10px}
 }
+
+#menu .preferencias{display:flex;gap:8px}
+#menu.final .preferencias,#menu.placar .preferencias{display:none}
+#menu .preferencias #grafPausa,#menu .preferencias #climaPausa{padding:11px 3px;font-size:clamp(10px,2.8vw,12px)}
+@media(max-width:410px){#menu .preferencias{display:block}}

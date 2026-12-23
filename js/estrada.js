@@ -513,6 +513,9 @@ export function criarEstrada(cena) {
     noite=escuro;
     curvas=moto?T.MathUtils.damp(curvas,nivel.curvas,1.4,dt):1;
     relevo=moto?T.MathUtils.damp(relevo,nivel.relevo,1.4,dt):1;
+    const agua=cena.userData.agua||0;
+    asfaltoBase.userData.agua.value=agua;
+    asfaltoBase.normalScale.setScalar(.52-.24*agua);
     asfaltoBase.roughness=.98-.32*noite;
     luzPropria.color.setScalar(1.25+noite*3);
     luzCarro.color.setScalar(1+noite*4.5);

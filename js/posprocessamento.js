@@ -24,7 +24,7 @@ export function pipeline(r){
     historia:{value:null},vel:{value:null},finalTex:{value:null},
     passo:{value:px},inv:{value:new T.Matrix4()},prev:{value:new T.Matrix4()},
     proj:{value:vp},olho:{value:new T.Vector3()},delta:{value:0},foco:{value:0},
-    astro:{value:new T.Vector3()},noite:{value:0},
+    astro:{value:new T.Vector3()},noite:{value:0},agua:{value:0},
     modo:{value:0},rapidez:{value:0},valido:{value:false},longe:{value:365}
   };
   const halo=tela(u,`varying vec2 p;uniform sampler2D mapa;uniform vec2 passo;
@@ -43,7 +43,7 @@ export function pipeline(r){
     uniform mat4 inv,prev,proj;
     uniform vec3 olho;
     uniform vec3 astro;
-    uniform float rapidez,foco,delta,longe,noite;
+    uniform float rapidez,foco,delta,longe,noite,agua;
     uniform int modo;
     uniform bool valido;
     float profundidade(vec2 uv){
@@ -86,7 +86,7 @@ export function pipeline(r){
           if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))break;
           float gap=q.w-profundidade(uv);
           if(gap>0.&&gap<.26+t*.12){
-            c+=min(texture2D(mapa,uv).rgb,vec3(3.))*.095*pow(1.-refl.y,2.);
+            c+=min(texture2D(mapa,uv).rgb,vec3(3.))*(.095+.25*agua)*pow(1.-refl.y,2.);
             break;
           }
         }
@@ -151,8 +151,9 @@ export function pipeline(r){
     vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
     u.inv.value.copy(vp).invert();
     u.noite.value=mundo.userData.noite||0;
+    u.agua.value=mundo.userData.agua||0;
     const sol=mundo.userData.astro,astro=u.astro.value;
-    if(sol&&u.noite.value<.5){
+    if(sol&&u.noite.value<.5&&!(mundo.userData.nuvens>.4)){
       astro.copy(sol).multiplyScalar(100).add(cam.position).applyMatrix4(vp);
       astro.x=astro.x*.5+.5;astro.y=astro.y*.5+.5;
     }else astro.z=-1;

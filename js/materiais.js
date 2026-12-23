@@ -72,18 +72,23 @@ export function pavimento(m,faixas){
   m.normalMap=mapa('nor_gl');m.normalScale.set(.52,.52);
   m.aoMap=m.roughnessMap=mapa('arm');m.aoMapIntensity=.45;
   m.roughness=.99;
+  const agua=m.userData.agua={value:0};
   m.onBeforeCompile=s=>{
     s.uniforms.faixas={value:faixas};
-    s.fragmentShader='uniform sampler2D faixas;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+    s.uniforms.agua=agua;
+    s.fragmentShader='uniform float agua;uniform sampler2D faixas;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 pista=vMapUv/vec2(3.,2.6);
       vec4 marcas=texture2D(faixas,pista);
       float remendo=texture2D(map,vMapUv*.287+vec2(.4,.24)).r;
       diffuseColor.rgb*=vec3(.63,.67,.74)*(.69+remendo*2.8);
+      float molhado=agua*(.55+.45*smoothstep(.05,.15,remendo));
+      diffuseColor.rgb*=1.-.52*molhado;
       diffuseColor.rgb=mix(diffuseColor.rgb,marcas.rgb,marcas.a);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+.18*remendo-.19*marcas.a,.33,.96);
+      roughnessFactor=mix(roughnessFactor,.19,molhado);
     `);
   };
 }

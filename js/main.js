@@ -1,3 +1,4 @@
+import {criarTempo} from './tempo.js';
 import {cascatas} from './sombras.js';
 import {criarRastro} from './particulas.js';
 import {pipeline} from './posprocessamento.js';
@@ -34,6 +35,7 @@ render.toneMapping=T.ACESFilmicToneMapping;
 const perfil=qualidade(render,redimensionar);
 const pos=pipeline(render);
 const clima=criarClima(cena,sol,ambiente,recorte,NIVEIS_DIFICULDADE,render);
+const tempo=criarTempo(cena,sol,ambiente,recorte);
 const rastro=criarRastro(cena);
 const sombras=cascatas(cena,camera,sol);
 const poeira=criarParticulas(cena), rodaTraseira=new T.Vector3();
@@ -129,6 +131,8 @@ function sair() {
   rivais=moto=null;
   distancia=impacto=passeio=largada=0;
   poeira.limpar();rastro.limpar();
+  tempo.reiniciar(false);
+  recorte.intensity=1.2;
   clima.atualizar(NIVEIS_DIFICULDADE[2],0,true);
   dica=7;
   combate.reiniciar();
@@ -216,6 +220,8 @@ function repetir() {
   estrada.reiniciar();
   ui.nivel(estrada.nivel,false);
   clima.atualizar(estrada.nivel,0,true);
+  tempo.reiniciar(true);
+  tempo.atualizar(0,0,true);
   clima.acompanhar(moto,0);
   marcha=pulso=balanco=0;
   const nova=estado!==FIM;
@@ -252,6 +258,7 @@ window.addEventListener('keydown', e => {
   }
   if (e.code==='KeyH') moto.registrarAcertoArma();
   if (e.code==='KeyN') avancarNivel();
+  if (e.code==='KeyC') tempo.trocar();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
 tela.addEventListener('webglcontextlost', () => {
@@ -410,6 +417,7 @@ function quadro(agora) {
     const parado=largada>0;
     contar(delta);
     if (parado) {
+      tempo.desenhar(delta,moto,rivais,0,true);
       desenharPista();
       return;
     }
@@ -429,6 +437,7 @@ function quadro(agora) {
     ui.nivel(nivel,true,nivel.inicioMaxima);
   }
   const noite=clima.atualizar(nivel,delta);
+  tempo.atualizar(delta,noite);
   fisica.atualizar(dt,distancia-distanciaAnterior,distancia,estrada);
   impacto = Math.max(0,impacto-dt*2.6);
   clima.acompanhar(moto,noite);
@@ -451,6 +460,7 @@ function quadro(agora) {
   combate.atualizar(dt,moto,distancia,rivais.lista,estrada);
   const posicao = rivais.renderizar(dt,distancia,estrada);
 
+  tempo.desenhar(dt,moto,rivais,noite);
   atualizarMotor(moto);
   posicionarCamera(agora);
   hud(dt,entrada,posicao);

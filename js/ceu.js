@@ -15,7 +15,7 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
   const mapas=[];
   const u={dia:{value:null},tarde:{value:null},noite:{value:null},
     fase:{value:2},tempo:{value:0},rumo:{value:0},astro:{value:new T.Vector3()},
-    bruma:{value:cena.fog.color}};
+    nuvens:{value:0},bruma:{value:cena.fog.color}};
   const material=new T.ShaderMaterial({
     uniforms:u,depthWrite:false,side:T.BackSide,
     vertexShader:`varying vec3 raio;
@@ -23,7 +23,7 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
     fragmentShader:`varying vec3 raio;
     uniform sampler2D dia,tarde,noite;
     uniform vec3 astro,bruma;
-    uniform float tempo,fase,rumo;
+    uniform float tempo,fase,rumo,nuvens;
     float hash(vec2 p){return fract(sin(dot(p,vec2(43.75,59.14)))*43758.54);}
     void main(){
       vec3 d=normalize(raio);
@@ -44,6 +44,15 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
       c+=luz*(9.*(1.-smoothstep(.036,.039,r))+.004/(.001+r*r))*(1.-.8*max(0.,fase-3.));
       vec2 estrela=vec2(ang,d.y)*145.;
       c+=lua*step(.994,hash(floor(estrela)))*(1.-smoothstep(.01,.18,length(fract(estrela)-.5)));
+      if(nuvens>.001){
+        vec2 vento=vec2(tempo*.0016,0.);
+        vec3 mapa=texture2D(dia,p+vento).rgb;
+        float massa=smoothstep(.1,.68,dot(mapa,vec3(.33)));
+        float camada=texture2D(dia,p*vec2(1.7,.65)+vec2(.12,.27)+vento*1.35).g;
+        vec3 ceuFechado=mix(vec3(.19,.24,.31),vec3(.57,.63,.68),massa*.65+min(.35,camada*.6));
+        ceuFechado*=mix(1.,.115,lua);
+        c=mix(c,mix(bruma,ceuFechado,smoothstep(0.,.26,h)),nuvens);
+      }
       for(int i=0;i<3;i++){
         float k=float(i),x=ang*(4.+k)+k*11.;
         float pico=.074-.036*k+.038*sin(x)+.026*sin(x*2.41)+.009*sin(x*7.)+.003*sin(x*31.);
@@ -57,6 +66,7 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
     }`
   });
   const ceu=new T.Mesh(new T.SphereGeometry(310,48,24),material);
+  ceu.onBeforeRender=()=>{u.nuvens.value=cena.userData.nuvens||0;};
   ceu.frustumCulled=false;ceu.renderOrder=100;
   cena.add(ceu,sol.target);
   sol.target.position.z=-10;
