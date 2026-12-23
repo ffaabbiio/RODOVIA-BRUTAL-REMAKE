@@ -1,0 +1,188 @@
+import * as T from 'three';
+import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
+import {SMAAPass} from 'three/addons/postprocessing/SMAAPass.js';
+import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
+import {nivel} from './qualidade.js';
+import {vetores} from './movimento.js';
+
+const vert=`varying vec2 p;void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}`;
+function tela(uniforms,fragmentShader){
+  return new FullScreenQuad(new T.ShaderMaterial({uniforms,vertexShader:vert,
+    fragmentShader,depthWrite:false,depthTest:false}));
+}
+
+export function pipeline(r){
+  const hdr=r.extensions.has('EXT_color_buffer_float')||r.extensions.has('EXT_color_buffer_half_float');
+  const tipo=hdr?T.HalfFloatType:T.UnsignedByteType;
+  const alvo=(depthBuffer=false)=>new T.WebGLRenderTarget(1,1,{type:tipo,depthBuffer});
+  const cena=alvo(true),brilho=alvo(),suave=alvo(),vetor=vetores(r);
+  cena.depthTexture=new T.DepthTexture(1,1);
+  let atual=alvo(),anterior=alvo(),smaa=null,ultimo=null,frame=0,dist=0,perfil=-1;
+  const px=new T.Vector2(),tam=new T.Vector2(),vp=new T.Matrix4();
+  const u={
+    mapa:{value:cena.texture},zbuf:{value:cena.depthTexture},luz:{value:brilho.texture},
+    historia:{value:null},vel:{value:null},finalTex:{value:null},
+    passo:{value:px},inv:{value:new T.Matrix4()},prev:{value:new T.Matrix4()},
+    proj:{value:vp},olho:{value:new T.Vector3()},delta:{value:0},foco:{value:0},
+    astro:{value:new T.Vector3()},noite:{value:0},
+    modo:{value:0},rapidez:{value:0},valido:{value:false},longe:{value:365}
+  };
+  const halo=tela(u,`varying vec2 p;uniform sampler2D mapa;uniform vec2 passo;
+    void main(){
+      vec3 c=vec3(0.);
+      for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
+        vec3 a=texture2D(mapa,p+vec2(i,j)*passo*3.).rgb;
+        c+=min(a,vec3(6.))*smoothstep(1.25,2.9,max(max(a.r,a.g),a.b));
+      }
+      gl_FragColor=vec4(c*.04,1.);
+    }`);
+  const efeitos=tela(u,`
+    varying vec2 p;
+    uniform sampler2D mapa,zbuf,luz,historia,vel;
+    uniform vec2 passo;
+    uniform mat4 inv,prev,proj;
+    uniform vec3 olho;
+    uniform vec3 astro;
+    uniform float rapidez,foco,delta,longe,noite;
+    uniform int modo;
+    uniform bool valido;
+    float profundidade(vec2 uv){
+      return .1*longe/(longe-texture2D(zbuf,uv).x*(longe-.1));
+    }
+    void main(){
+      float z=texture2D(zbuf,p).x,d=profundidade(p);
+      vec4 w=inv*vec4(p*2.-1.,z*2.-1.,1.);
+      vec3 pos=w.xyz/w.w;
+      vec4 passado=prev*vec4(pos-vec3(0.,0.,d<260.?delta:0.),1.);
+      vec2 v=p-(passado.xy/passado.w*.5+.5);
+      vec3 obj=texture2D(vel,p).xyz;
+      bool movel=modo>=2&&abs(obj.z-d)<.035*d&&obj.z>.1;
+      if(movel)v=obj.xy;
+      vec3 c=texture2D(mapa,p).rgb;
+      float periferia=smoothstep(.09,.5,length(p-vec2(.5,.41)));
+      vec2 blur=clamp(v,-.041,.041)*rapidez*(.08+.59*periferia);
+      float bokeh=foco>0.?smoothstep(1.4,5.,abs(d-foco))*1.82:0.;
+      float sombra=0.;
+      vec3 soma=c,lo=c,hi=c;
+      int taps=modo==3||foco>0.?8:4;
+      for(int i=0;i<8;i++){
+        if(i>=taps)break;
+        float a=float(i)*2.4;
+        vec2 e=vec2(cos(a),sin(a))*passo;
+        float viz=profundidade(p+e*clamp(48./d,1.5,7.));
+        float dif=d-viz;
+        sombra+=smoothstep(.034,.18,dif)*(1.-smoothstep(.22,.94,dif));
+        vec3 t=texture2D(mapa,p+e*(.65+bokeh)-blur*float(i+1)/float(taps)).rgb;
+        soma+=t;lo=min(lo,t);hi=max(hi,t);
+      }
+      c=mix(c,soma/float(taps+1),clamp(.14+bokeh+length(blur/passo)*.18,.14,1.));
+      c*=1.-sombra*(modo==1?.034:.055);
+      if(modo>=2&&abs(pos.y)<.09&&d<24.&&!movel){
+        vec3 refl=reflect(normalize(pos-olho),vec3(0.,1.,0.));
+        for(int i=1;i<=14;i++){
+          float t=float(i);
+          vec4 q=proj*vec4(pos+refl*(.07*t*t),1.);
+          vec2 uv=q.xy/q.w*.5+.5;
+          if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))break;
+          float gap=q.w-profundidade(uv);
+          if(gap>0.&&gap<.26+t*.12){
+            c+=min(texture2D(mapa,uv).rgb,vec3(3.))*.095*pow(1.-refl.y,2.);
+            break;
+          }
+        }
+      }
+      if(foco==0.&&d<190.){
+        float nevoa=smoothstep(14.,164.,d)*exp(-max(0.,pos.y)*.23);
+        c=mix(c,mix(vec3(.54,.65,.78),vec3(.12,.17,.26),noite),nevoa*.21);
+      }
+      if(modo==3&&valido){
+        vec2 uv=p-v;
+        vec4 h=texture2D(historia,uv);
+        if(all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))&&abs(h.a-passado.w)<.046*d)
+          c=mix(c,clamp(h.rgb,lo,hi),movel?.29:.69);
+      }
+      if(astro.z>0.&&all(greaterThan(astro.xy,vec2(0.)))&&all(lessThan(astro.xy,vec2(1.)))){
+        float visivel=smoothstep(190.,250.,profundidade(astro.xy));
+        vec2 eixo=astro.xy-.5,raio=p-astro.xy;
+        float brilho=exp(-23.*length(raio));
+        float feixe=pow(abs(cos(6.*atan(raio.y,raio.x))),12.);
+        float reflexo=exp(-110.*length(p-.5+eixo*.48));
+        c+=vec3(1.,.59,.24)*visivel*(.085*reflexo+(.13+.15*feixe)*brilho);
+      }
+      gl_FragColor=vec4(c,d);
+    }`);
+  const saida=tela(u,`
+    varying vec2 p;uniform sampler2D finalTex,luz;uniform vec2 passo;uniform int modo;
+    void main(){
+      vec3 c=texture2D(finalTex,p).rgb;
+      vec3 viz=(texture2D(finalTex,p+vec2(passo.x,0.)).rgb+texture2D(finalTex,p-vec2(passo.x,0.)).rgb+
+        texture2D(finalTex,p+vec2(0.,passo.y)).rgb+texture2D(finalTex,p-vec2(0.,passo.y)).rgb)*.25;
+      c=max(vec3(0.),c+clamp((c-viz)*.18,-.025,.025));
+      if(modo>0)c+=texture2D(luz,p).rgb*(modo==1?.065:.115);
+      c=mix(vec3(dot(c,vec3(.213,.715,.072))),c,1.075);
+      c*=1.02-.21*dot(p-.5,p-.5);
+      gl_FragColor=vec4(max(c,vec3(0.)),1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      gl_FragColor.rgb+=(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5)/255.;
+    }`);
+  const fxaa=new FullScreenQuad(new T.ShaderMaterial({...FXAAShader,uniforms:T.UniformsUtils.clone(FXAAShader.uniforms)}));
+  function passar(quad,destino){r.setRenderTarget(destino);quad.render(r);}
+  function desenhar(mundo,cam,metros=0,velocidade=0,foco=0){
+    r.getDrawingBufferSize(tam);
+    const w=tam.x,h=tam.y,n=hdr?nivel:0;
+    if(perfil!==n||cena.width!==w||cena.height!==h){
+      ultimo=null;perfil=n;
+      cena.setSize(w,h);suave.setSize(w,h);
+      atual.setSize(n?w:1,n?h:1);anterior.setSize(n===3?w:1,n===3?h:1);
+      brilho.setSize(n?Math.ceil(w/4):1,n?Math.ceil(h/4):1);
+      if(n<2)vetor.buffer.setSize(1,1);
+      if(n===1||n===2){smaa??=new SMAAPass(w,h);smaa.setSize(w,h);}
+      else if(smaa){smaa.dispose();smaa=null;}
+    }
+    px.set(1/w,1/h);
+    r.toneMappingExposure=mundo.userData.exposicao||.88;
+    const mat=cam.projectionMatrix.elements,ox=mat[8],oy=mat[9];
+    if(n===3){
+      mat[8]+=((frame%4)-1.5)*.41/w;mat[9]+=(((frame*3)%4)-1.5)*.41/h;frame++;
+    }
+    r.setRenderTarget(cena);r.render(mundo,cam);
+    u.modo.value=n;
+    vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+    u.inv.value.copy(vp).invert();
+    u.noite.value=mundo.userData.noite||0;
+    const sol=mundo.userData.astro,astro=u.astro.value;
+    if(sol&&u.noite.value<.5){
+      astro.copy(sol).multiplyScalar(100).add(cam.position).applyMatrix4(vp);
+      astro.x=astro.x*.5+.5;astro.y=astro.y*.5+.5;
+    }else astro.z=-1;
+    u.olho.value.copy(cam.position);
+    u.valido.value=ultimo===mundo&&Math.abs(metros-dist)<5;
+    u.longe.value=cam.far;
+    u.delta.value=u.valido.value?metros-dist:0;
+    u.rapidez.value=u.valido.value?velocidade:0;
+    u.foco.value=foco;
+    if(!u.valido.value)u.prev.value.copy(vp);
+    if(n>=2)vetor.desenhar(mundo,cam,u.prev.value,w,h);
+    mat[8]=ox;mat[9]=oy;
+    u.vel.value=n>=2?vetor.buffer.texture:null;
+    if(n){
+      passar(halo,brilho);
+      u.historia.value=n===3?anterior.texture:null;
+      passar(efeitos,atual);
+      if(n===3){
+        u.finalTex.value=atual.texture;
+        const tmp=anterior;anterior=atual;atual=tmp;
+      }else{
+        smaa.render(r,suave,atual);u.finalTex.value=suave.texture;
+      }
+    }else{
+      fxaa.material.uniforms.tDiffuse.value=cena.texture;
+      fxaa.material.uniforms.resolution.value.copy(px);
+      passar(fxaa,suave);u.finalTex.value=suave.texture;
+    }
+    passar(saida,null);
+    u.prev.value.copy(vp);ultimo=mundo;dist=metros;
+  }
+  return {desenhar};
+}
