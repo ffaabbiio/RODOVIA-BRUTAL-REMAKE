@@ -260,23 +260,6 @@ function repetir() {
   if (document.hidden) pausar();
 }
 
-function avancarNivel() {
-  const destino=proximoMarco(estrada.nivel);
-  if (distancia>=destino) return;
-  const proximo=nivelEm(destino);
-  usouAtalho=true;
-  distancia=destino;
-  fisica.limpar();
-  impacto=0;
-  poeira.limpar();rastro.limpar();
-  especiais.reiniciar();
-  estrada.reiniciar(distancia,proximo);
-  rivais.reiniciar(distancia);
-  moto.avancarNivel(velocidadeBase(distancia));
-  selecionarTrilha(proximo.numero);
-  ui.nivel(proximo,true,destino);
-}
-
 window.addEventListener('keydown', e => {
   if (estado!==CORRIDA || largada>0 || !moto.integridade || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code==='KeyR' && !moto.caindo) {
@@ -286,7 +269,6 @@ window.addEventListener('keydown', e => {
       lado:Math.abs(x)>3.3?Math.sign(x):x>0?-1:1,carro:estrada.carroTeste(distancia,x)});
   }
   if (e.code==='KeyH') moto.registrarAcertoArma();
-  if (e.code==='KeyN') avancarNivel();
   if (e.code==='KeyC') tempo.trocar();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
