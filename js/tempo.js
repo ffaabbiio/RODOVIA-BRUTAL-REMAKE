@@ -1,3 +1,4 @@
+import {trovao} from './audio.js';
 import * as T from 'three';
 import {nivel} from './qualidade.js';
 
@@ -57,7 +58,7 @@ function criarSpray(cena){
       void main(){
         fase=fract(tempo*2.9+float(gl_InstanceID)*.618);
         vec4 p=instanceMatrix*vec4(0.,0.,0.,1.);
-        p.xyz+=vec3(sin(35.*float(gl_InstanceID))*.32*fase,.05+fase*.38,fase*2.);
+        p.xyz+=vec3(sin(35.*float(gl_InstanceID))*.32*fase,.05+fase*.63,fase*3.6*instanceMatrix[0].x);
         vec4 view=modelViewMatrix*p;
         view.xy+=position.xy*vec2(.37+1.04*fase,.26+.82*fase);
         v=uv-.5;gl_Position=projectionMatrix*view;
@@ -65,10 +66,10 @@ function criarSpray(cena){
     fragmentShader:`uniform float intensidade,noite;varying vec2 v;varying float fase;
       void main(){
         float a=1.-smoothstep(.03,.5,length(v));
-        gl_FragColor=vec4(mix(vec3(.64,.73,.8),vec3(.16,.2,.29),noite),a*intensidade*(1.-fase)*.26);
+        gl_FragColor=vec4(mix(vec3(.64,.73,.8),vec3(.16,.2,.29),noite),a*intensidade*(1.-fase)*.39);
       }`
   });
-  const lote=new T.InstancedMesh(new T.PlaneGeometry(),m,18*7);
+  const lote=new T.InstancedMesh(new T.PlaneGeometry(),m,(18+2*17)*7);
   lote.visible=false;lote.frustumCulled=false;cena.add(lote);
   const matriz=new T.Matrix4();
   function emitir(moto){
@@ -77,7 +78,7 @@ function criarSpray(cena){
     matriz.makeTranslation(p.x,p.y,p.z+.86);
     for(let i=0;i<4+nivel;i++)lote.setMatrixAt(lote.count++,matriz);
   }
-  return (dt,agua,noite,moto,rivais)=>{
+  return (dt,agua,noite,moto,rivais,objetos)=>{
     lote.visible=!!moto&&agua>.08;
     if(!lote.visible)return;
     uniforme.tempo.value+=dt;uniforme.noite.value=noite;
@@ -85,11 +86,84 @@ function criarSpray(cena){
     lote.count=0;
     if(!moto.caindo)emitir(moto);
     for(const r of rivais.lista)if(!r.queda)emitir(r.moto);
+    for(const c of objetos){
+      if(c.tipo!=='carro'||!c.modelo.visible||Math.abs(c.velocidade)<2)continue;
+      const p=c.modelo.position;
+      if(p.z< -50||p.z>4)continue;
+      const dir=Math.sign(c.velocidade);
+      for(const lado of [-1,1]){
+        matriz.makeScale(dir,1,1);
+        matriz.setPosition(p.x+lado*(c.largura-.56),p.y,p.z+dir*(c.raio-1.87));
+        const n=Math.ceil((4+nivel)*Math.min(1,Math.abs(c.velocidade)/13));
+        for(let j=0;j<n;j++)lote.setMatrixAt(lote.count++,matriz);
+      }
+    }
     lote.instanceMatrix.needsUpdate=true;
   };
 }
 
+// Uma malha reutilizada para a descarga e os três ramos.
+function criarTempestade(cena){
+  const geo=new T.BufferGeometry();
+  const pontos=new T.BufferAttribute(new Float32Array((24+3*7)*18),3);
+  geo.setAttribute('position',pontos);
+  const raio=new T.Mesh(geo,new T.MeshBasicMaterial({
+    color:new T.Color(2.1,2.5,3.4),side:T.DoubleSide,transparent:true,
+    depthWrite:false,fog:false,blending:T.AdditiveBlending
+  }));
+  raio.name='Relâmpago';
+  raio.frustumCulled=false;
+  raio.visible=false;
+  cena.add(raio);
+  const frio=new T.Color(0xcaddff);
+  const suave=window.matchMedia('(prefers-reduced-motion: reduce)');
+  let espera,idade,atraso,forca;
+  function reiniciar(){
+    espera=2+Math.random()*3;
+    idade=atraso=Infinity;
+    raio.visible=false;
+  }
+  function disparar(){
+    const longe=Math.random();
+    forca=1-.48*longe;
+    atraso=.45+longe*2.1;
+    idade=0;
+    espera=6+Math.random()*10;
+    raio.position.set((Math.random()-.5)*43,0,-112-36*longe);
+    let k=0;
+    function ramo(x,y,n,dx,w){
+      for(let i=0;i<n;i++){
+        const nx=x+dx+(Math.random()-.5)*3.8,ny=y-2.4;
+        pontos.setXYZ(k++,x-w,y,0);pontos.setXYZ(k++,x+w,y,0);pontos.setXYZ(k++,nx-w,ny,0);
+        pontos.setXYZ(k++,nx-w,ny,0);pontos.setXYZ(k++,nx+w,ny,0);pontos.setXYZ(k++,x+w,y,0);
+        if(n===24 && (i===9||i===13||i===16))ramo(nx,ny,7,Math.random()<.5?-1.6:1.6,.074);
+        x=nx;y=ny;
+      }
+    }
+    ramo(0,62,24,(Math.random()-.5)*.65,.18);
+    pontos.needsUpdate=true;
+  }
+  function atualizar(dt,ativo){
+    if(!ativo){
+      if(idade!==Infinity)reiniciar();
+      return 0;
+    }
+    espera-=dt;idade+=dt;atraso-=dt;
+    if(espera<=0)disparar();
+    if(atraso<=0){trovao(forca);atraso=Infinity;}
+    raio.visible=idade<.48;
+    if(!raio.visible)return 0;
+    const luz=forca*Math.exp(-idade*6)*(suave.matches?.22:1);
+    raio.material.opacity=luz;
+    cena.fog.color.lerp(frio,.32*luz);
+    return luz;
+  }
+  reiniciar();
+  return {atualizar,reiniciar};
+}
+
 export function criarTempo(cena,sol,ambiente,recorte){
+  const tempestade=criarTempestade(cena);
   const gotas=precipitacao(cena),spray=criarSpray(cena);
   const botao=document.getElementById('climaPausa');
   const chave='rodoviaBrutal.clima';
@@ -104,6 +178,7 @@ export function criarTempo(cena,sol,ambiente,recorte){
   }
   botao.onclick=trocar;legenda();
   function reiniciar(corrida){
+    tempestade.reiniciar();
     etapa=0;restante=15;
     chuva=corrida&&modo===1?1:0;
     cobertura=corrida&&(modo===1||modo===3)?1:0;
@@ -112,7 +187,7 @@ export function criarTempo(cena,sol,ambiente,recorte){
     cena.userData.nuvens=cobertura;cena.userData.agua=agua;
   }
   // O ciclo meteorológico é independente do nível e do sorteio do trânsito.
-  function atualizar(dt,noite,parado=false){
+  function atualizar(dt,noite,parado=false,uf){
     if(!modo&&!parado){
       restante-=dt;
       if(restante<=0){
@@ -120,25 +195,29 @@ export function criarTempo(cena,sol,ambiente,recorte){
         restante=[26,11,23,14][etapa]+5*Math.sin(performance.now()*.00031);
       }
     }
-    const alvo=modo||ciclo[etapa];
-    const taxa=modo?1.6:.39;
-    cobertura=T.MathUtils.damp(cobertura,alvo===2?0:1,taxa,dt);
-    chuva=T.MathUtils.damp(chuva,alvo===1?1:0,taxa,dt);
-    agua=T.MathUtils.damp(agua,chuva,chuva>agua?.42:.064,dt);
+    const padrao=uf==='PR'?1:uf==='SC'||uf==='SP'?3:uf==='MG'?2:ciclo[etapa];
+    const alvo=modo||padrao;
+    cena.userData.granizo=uf==='SC'&&(!modo||modo===1);
+    const taxa=modo?1.6:1.18;
+    cobertura=parado?Number(alvo!==2):T.MathUtils.damp(cobertura,alvo===2?0:1,taxa,dt);
+    chuva=parado?Number(alvo===1):T.MathUtils.damp(chuva,alvo===1?1:0,taxa,dt);
+    agua=parado?chuva:T.MathUtils.damp(agua,chuva,chuva>agua?.42:.064,dt);
     cena.userData.nuvens=cobertura;cena.userData.agua=agua;
     reflexo.lerpColors(tons[0],tons[1],noite);
-    cena.fog.color.lerp(reflexo,cobertura*.84);
+    cena.fog.color.lerp(reflexo,cobertura*.16);
     cena.fog.density+=.002*cobertura+.004*chuva;
     sol.intensity*=1-.81*cobertura;
     recorte.intensity=1.2-.38*cobertura;
     ambiente.intensity*=1+.38*cobertura-.22*chuva;
     ambiente.color.lerp(reflexo,.32*cobertura);
     cena.environmentIntensity*=1-.35*cobertura;
-    cena.userData.exposicao*=1-.09*chuva;
+    const luz=tempestade.atualizar(dt,!parado&&alvo===1&&chuva>.48);
+    ambiente.intensity+=1.65*luz;
+    cena.userData.exposicao*=1-.09*chuva+.26*luz;
   }
-  function desenhar(dt,moto,rivais,noite,parado=false){
+  function desenhar(dt,moto,rivais,noite,parado=false,objetos=[]){
     gotas(dt,parado?0:moto.velocidade,chuva,noite);
-    spray(dt,parado?0:agua,noite,moto,rivais);
+    spray(dt,parado?0:agua,noite,moto,rivais,objetos);
   }
   return {reiniciar,atualizar,desenhar,trocar};
 }

@@ -422,3 +422,5 @@ meter::-moz-meter-bar { background:var(--ouro); }
   #corrida:has(#poderes b:not([hidden])) .lado{top:51%}
 }
 @media(max-height:460px){#poderes{gap:2px}#poderes b{padding:2px 5px}#avisoBonus{bottom:26%}}
+#ocorrencia{position:absolute;bottom:13%;left:50%;transform:translateX(-50%);color:white;background:#08142ee6;border-left:4px solid #238aff;border-right:4px solid #ff3636;padding:5px 10px;white-space:nowrap;pointer-events:none;font:italic 900 clamp(10px,1.2vw,15px) Arial,sans-serif;letter-spacing:.04em}
+#marco{max-width:94vw;box-sizing:border-box;white-space:normal;text-align:center;font-size:clamp(11px,1.55vw,22px);width:max-content} @media(max-width:960px){#marco{top:max(76px,19vh);font-size:clamp(10px,2.7vw,15px);padding:.36em .65em} #nv{font-size:10px;padding:3px}}

@@ -38,8 +38,8 @@ class Junta extends C.ConeTwistConstraint {
 export function impactoDoEvento({tipo,velocidade,carro}){
   // Evita que o erro de ponto flutuante desloque um impacto no limite da faixa.
   const kmh=Math.round(Math.abs(velocidade-(carro?.velocidade??0))*3600000)/1000000;
-  const categoria=carro?'carro':tipo==='trilho'?'guard-rail':'combate';
-  // A velocidade do piloto só conta para uma ruptura após contato com metal.
+  const categoria=(tipo==='raio'||tipo==='rajada'||tipo==='capivara')?tipo:carro?'carro':tipo==='trilho'?'guard-rail':'combate';
+  // O golpe por si só nunca solta um membro.
   if(categoria==='combate')return {kmh,categoria,extremo:false,quantidade:0};
   const extremo=kmh>=120 && (kmh>260 || carro?.velocidade<0);
   let quantidade=0;
@@ -198,6 +198,24 @@ export function criarRagdolls(cena) {
     const grupo=2<<i;
     transito.set(grupo,[caixaCarro(grupo),caixaCarro(grupo)]);
   }
+  // Redimensiona os dois volumes reutilizados quando muda a carroceria.
+  function dimensionarCarro(b,o){
+    const perfil=o?.modelo?.userData;
+    const z=perfil?.z??2.05;
+    if(b.meioComprimento===z)return;
+    b.meioComprimento=z;
+    const w=perfil?.w??.99,h=perfil?.h??1.55;
+    const base=perfil?.h?h*.61:.98;
+    for(let i=0;i<2;i++){
+      const caixa=b.shapes[i],y=i?(h-base)/2:(base-.2)/2;
+      caixa.halfExtents.set(i?w*.89:w,y,i&&!perfil?.h?1.26:z);
+      b.shapeOffsets[i].y=(i?base:.2)+y;
+      caixa.updateConvexPolyhedronRepresentation();
+      caixa.updateBoundingSphereRadius();
+    }
+    b.updateBoundingRadius();
+    b.aabbNeedsUpdate=true;
+  }
   function aproximarCarros(q,s,estrada){
     const centro=q.pecas[0].b.position;
     let primeiro=null,segundo=null,d1=Infinity,d2=Infinity;
@@ -212,6 +230,7 @@ export function criarRagdolls(cena) {
     for(let i=0;i<2;i++){
       const b=q.transito[i],o=i?segundo:primeiro;
       if(!o){if(b.world)mundo.removeBody(b);continue;}
+      dimensionarCarro(b,o);
       b.position.set(o.x,0,s-o.metros-q.avanco);
       b.velocity.z=q.inercia-o.velocidade;
       b.aabbNeedsUpdate=true;
@@ -259,6 +278,7 @@ export function criarRagdolls(cena) {
     const frente=frontal ? 9+velocidade*.31 : jogador ? velocidade*.26 : Math.min(velocidade,15);
     q.inercia=jogador ? 0 : Math.max(0,velocidade-frente);
     const impulso=new V(lado*(frontal?3.45:lateral),frontal?4.9+velocidade*.05:4.1,-frente);
+    if(tipo==='raio'){impulso.y=11.8;impulso.x=lado*8.4;}
     if(evento.saida){
       const {alcance,vertical}=evento.saida;
       impulso.x=lado*Math.max(5.8,(alcance+.8)/.82);
@@ -331,6 +351,7 @@ export function criarRagdolls(cena) {
     if(frontal){
       q.origem=carro.origem;
       q.carro=caixaCarro(grupo);
+      dimensionarCarro(q.carro,q.origem);
       q.carro.position.set(carro.x,0,carro.z);
       q.carro.velocity.z=-carro.velocidade+q.inercia;
       mundo.addBody(q.carro);

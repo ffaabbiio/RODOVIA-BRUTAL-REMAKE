@@ -565,6 +565,30 @@ function nota(hz,fim,duracao,forca,atraso=0,tipo='sine') {
   fonte.stop(t+d+.01);
 }
 const sopro=(hz,fim,d,v,a)=>nota(hz,fim,d,v,a,'ruido');
+export function somEvento(tipo){
+  if(tipo==='abducao'){
+    nota(154,988,1.65,.16);
+    nota(238,1460,1.75,.12,.08,'triangle');
+    nota(560,1290,.61,.09,.62);
+  }else if(tipo==='raio'){
+    sopro(5400,780,.22,.8);
+    nota(420,67,.29,.21,0,'triangle');
+    trovao(.86);
+  }else{
+    sopro(970,210,.12,.42);
+    nota(134,47,.16,.22,.01,'triangle');
+  }
+}
+export function trovao(forca){
+  // Estalo inicial e reverberações graves no mesmo canal dos demais efeitos.
+  sopro(1750,270,.33,.59*forca);
+  sopro(390,74,2.8,1.34*forca,.04);
+  sopro(210,62,3.3,1.12*forca,.29);
+  sopro(156,54,2.4,.78*forca,.73);
+}
+export function sirene(agudo,volume){
+  nota(agudo?1020:570,agudo?570:1020,.43,.085*volume,0,'triangle');
+}
 export function sinal(vai) {
   const f=vai?1046:523;
   nota(f,f,vai ? .46 : .18,.16,0,'triangle');

@@ -209,14 +209,15 @@ export async function criarMoto(cor = vermelho,modelo) {
   const limite = LIMITE_TRILHO;
   let vx, alvo, tempo, protecao, velocidade, empurrao, defesa, raspou;
   let altura, velocidadeY, noAr, pouso, turbo, derrapagem, integridade;
-  let decolagem, rampaAtual;
+  let decolagem, rampaAtual, grau=0;
+  const eixo=rodas.reduce((a,b)=>a.position.z>b.position.z?a:b).position;
   let queda=null, quedaTrilho=null;
   let invencibilidade=0, esperaRaspao=0;
   function reiniciarSalto() {
     altura=velocidadeY=turbo=derrapagem=pouso=decolagem=0;
     noAr=false;
     rampaAtual=null;
-    chassi.position.y=chassi.rotation.x=0;
+    grau=chassi.position.y=chassi.rotation.x=0;
     chassi.scale.y=1;
     farol.visible=false;
   }
@@ -258,7 +259,14 @@ export async function criarMoto(cor = vermelho,modelo) {
         aterrissou=true;
       }
     }
-    chassi.position.y=altura;
+    // A elevação visual mantém o pneu de trás apoiado sem mudar a caixa de salto.
+    if(noAr||rampaAtual)grau=0;
+    else{
+      const alvoGrau=poderes.boost>0?.43:0;
+      grau+=T.MathUtils.clamp(alvoGrau-grau,-dt*1.65,dt*1.28);
+      chassi.rotation.x=grau;
+    }
+    chassi.position.y=altura+eixo.z*Math.sin(grau)+eixo.y*(1-Math.cos(grau));
     chassi.scale.y=1-.061*Math.sin(Math.PI*pouso/.24);
     return aterrissou;
   }
@@ -483,7 +491,7 @@ export async function criarMoto(cor = vermelho,modelo) {
     return true;
   }
   return {
-    poderes, coletarBonus, raiz, banco, chassi, girarRodas, simplificar, receberGolpe, atualizar, reiniciar, colidir, equipar, registrarAcertoArma,
+    poderes, aviso, coletarBonus, raiz, banco, chassi, girarRodas, simplificar, receberGolpe, atualizar, reiniciar, colidir, equipar, registrarAcertoArma,
     atualizarSalto, reiniciarSalto, iluminar, baterNoCarro, rasparCarro,
     get derrapando(){return derrapagem>0;},
     get noAr() { return noAr; },

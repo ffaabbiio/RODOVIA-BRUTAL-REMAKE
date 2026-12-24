@@ -1,6 +1,7 @@
 import {montarEstudio} from './estudio.js';
 import {sombraDinamica} from './qualidade.js';
 import { carregarPlacar, salvarRecorde, offline } from './placar.js';
+import {temaDoNivel} from './config.js';
 import * as T from 'three';
 import { AMIGOS, MOTOS } from './config.js';
 import { formas } from './formas.js';
@@ -229,10 +230,15 @@ export function criarUI(jogador,modelo,acoes) {
     },
     resultado,
     nivel(n,anunciar,marco=n.inicio) {
-      id('nv').textContent='NV '+n.numero;
+      const tema=temaDoNivel(n);
+      id('nv').textContent='NV '+n.numero+' · '+tema.uf;
+      id('nv').title=tema.nome;
       tempoMarco=anunciar ? 2.65 : 0;
       id('marco').hidden=!anunciar;
-      if (anunciar) id('marco').innerHTML='<b>NÍVEL '+n.numero+'</b> — '+marco/1000+' KM';
+      if(anunciar){
+        id('marco').style.opacity=1;
+        id('marco').textContent='NÍVEL '+n.numero+' — '+tema.nome+(marco===n.inicio?'':' · '+marco/1000+' KM');
+      }
     },
     estadoMoto(moto,dt) {
       const barra=id('integridade');
@@ -253,7 +259,7 @@ export function criarUI(jogador,modelo,acoes) {
       indicador('avisoBonus',p.aviso,p.texto);
       if (tempoMarco>0) {
         tempoMarco=Math.max(0,tempoMarco-dt);
-        id('marco').style.opacity=Math.min(1,tempoMarco*3,(2.65-tempoMarco)*7);
+        id('marco').style.opacity=Math.min(1,tempoMarco*3);
         id('marco').hidden=!tempoMarco;
       }
     }

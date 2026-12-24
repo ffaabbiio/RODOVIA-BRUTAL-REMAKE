@@ -129,5 +129,5 @@ export function criarBonus(cena,posicionar){
       }
     }
   }
-  return {reiniciar,atualizar};
+  return {reiniciar,atualizar,perto:s=>itens.some(i=>Math.abs(i.metros-s)<22)};
 }

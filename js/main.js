@@ -5,7 +5,7 @@ import {pipeline} from './posprocessamento.js';
 import {qualidade} from './qualidade.js';
 import * as T from 'three';
 import { LIMITE_TRILHO, FISICA, AMIGOS, PERSONAGEM_PADRAO, ARMAS, COMBATE, MOTOS,
-  NIVEIS_DIFICULDADE, nivelEm, proximoMarco, velocidadeBase } from './config.js';
+  sortearEstados, temaDoNivel, NIVEIS_DIFICULDADE, nivelEm, proximoMarco, velocidadeBase } from './config.js';
 import { criarParticulas } from './armas.js';
 import { criarRivais } from './rivais.js';
 import { criarCombate } from './combate.js';
@@ -13,6 +13,7 @@ import { criarRagdolls } from './ragdoll.js';
 import { carregarPersonagem } from './personagem.js';
 import { criarControles } from './controles.js';
 import { criarMoto } from './moto.js';
+import { criarEventosEstado } from './eventosEstado.js';
 import { criarEstrada } from './estrada.js';
 import { criarUI, criarGaragem } from './ui.js';
 import { liberarAudio, sinal, estadoAudio, atualizarMotor, tempoAudio, pouso, batida } from './audio.js';
@@ -65,6 +66,7 @@ gorePausa.onclick=()=>{
 };
 aplicarGore();
 const combate = criarCombate(cena,fisica);
+const especiais=criarEventosEstado(cena,camera,combate);
 const garagem = criarGaragem();
 clima.preparar(garagem.cena);
 const vitrine = await criarMoto(PERSONAGEM_PADRAO.corMoto,MOTOS[0]);
@@ -141,6 +143,7 @@ function sair() {
   pendente=null;
   descartarPrevia();
   fisica.registrar([]);
+  especiais.reiniciar();
   rivais?.descartar();
   moto?.descartar();
   camera.fov=49;
@@ -224,6 +227,8 @@ async function correr() {
 
 // Uma nova tentativa reutiliza as motos, os pilotos e a pista já carregados.
 function repetir() {
+  especiais.reiniciar();
+  sortearEstados();
   fisica.limpar();
   distancia=impacto=0;
   usouAtalho=false;
@@ -236,16 +241,17 @@ function repetir() {
   moto.reiniciar(true);
   rivais.reiniciar();
   estrada.reiniciar();
-  ui.nivel(estrada.nivel,false);
-  clima.atualizar(estrada.nivel,0,true);
+  ui.nivel(estrada.nivel,true);
+  const inicio=temaDoNivel(estrada.nivel);
+  const noiteInicial=clima.atualizar(estrada.nivel,0,true,inicio);
   tempo.reiniciar(true);
-  tempo.atualizar(0,0,true);
+  tempo.atualizar(0,noiteInicial,true,inicio.uf);
   clima.acompanhar(moto,0);
   marcha=pulso=balanco=0;
   const nova=estado!==FIM;
   mudar(CORRIDA);
   if (nova) redimensionar();
-  estrada.atualizar(0,0,moto);
+  estrada.atualizar(0,0,moto,noiteInicial);
   hud(0,{},rivais.renderizar(0,0,estrada));
   posicionarCamera(0);
   desenharPista();
@@ -261,6 +267,7 @@ function avancarNivel() {
   fisica.limpar();
   impacto=0;
   poeira.limpar();rastro.limpar();
+  especiais.reiniciar();
   estrada.reiniciar(distancia,proximo);
   rivais.reiniciar(distancia);
   moto.avancarNivel(velocidadeBase(distancia));
@@ -455,8 +462,8 @@ function quadro(agora) {
   } else if (nivel.inicioMaxima!=null && distanciaAnterior<nivel.inicioMaxima && distancia>=nivel.inicioMaxima) {
     ui.nivel(nivel,true,nivel.inicioMaxima);
   }
-  const noite=clima.atualizar(nivel,delta);
-  tempo.atualizar(delta,noite);
+  const noite=clima.atualizar(nivel,delta,false,temaDoNivel(nivel));
+  tempo.atualizar(delta,noite,false,temaDoNivel(nivel).uf);
   fisica.atualizar(dt,distancia-distanciaAnterior,distancia,estrada);
   impacto = Math.max(0,impacto-dt*2.6);
   clima.acompanhar(moto,noite);
@@ -476,12 +483,14 @@ function quadro(agora) {
   }
   if (eventos.impacto) impacto=1;
   rivais.atualizar(dt,distancia,moto,estrada);
+  estrada.recolherArmas(distancia,dt,moto,rivais.lista);
   combate.atualizar(dt,moto,distancia,rivais.lista,estrada);
   const posicao = rivais.renderizar(dt,distancia,estrada);
 
-  tempo.desenhar(dt,moto,rivais,noite);
+  tempo.desenhar(dt,moto,rivais,noite,false,estrada.objetos);
   atualizarMotor(moto);
   posicionarCamera(agora);
+  especiais.atualizar(dt,distancia,moto,rivais.lista,estrada);
   hud(dt,entrada,posicao);
   desenharPista();
   if (moto.integridade===0 && (!moto.caindo || (moto.saidaLateral?moto.tempoQueda>=.96:moto.tempoRealQueda>=.8))) {

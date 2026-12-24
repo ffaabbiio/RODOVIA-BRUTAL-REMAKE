@@ -4,7 +4,7 @@ const faixa=PISTA.larguraFaixa;
 const cruzeiro=13;
 const alcance=100, inicioDesvio=60;
 const recuo=RAMPA.tamanho+10; // Centro do carro antes da entrada da rampa.
-const intervalo=9; // Cerca de 5 m livres entre para-choques.
+const intervalo=(a,b)=>a.raio+b.raio+2.92; // Cerca de 5 m livres entre para-choques.
 
 function ocupa(c,x){
   const m=c.mudanca;
@@ -14,9 +14,9 @@ function ocupa(c,x){
 function distanciaRampa(c,x,rampas){
   let d=Infinity;
   for(const r of rampas){
-    if(Math.abs(r.x-x)>RAMPA.largura/2+1.12)continue;
+    if(Math.abs(r.x-x)>RAMPA.largura/2+c.largura-.245)continue;
     const frente=r.metros-c.metros;
-    if(frente>=-3)d=Math.min(d,frente);
+    if(frente>=-c.raio)d=Math.min(d,frente);
   }
   return d;
 }
@@ -28,7 +28,7 @@ function livre(c,x,carros,desvio){
     if(outro===c || outro.atingido || outro.velocidade<0 || !ocupa(outro,x))continue;
     const d=outro.metros-c.metros;
     const aproximacao=d<0 ? outro.velocidade-c.velocidade : c.velocidade-outro.velocidade;
-    if(Math.abs(d)<(desvio?intervalo+2:19)+Math.max(0,aproximacao)*1.6)return false;
+    if(Math.abs(d)<(intervalo(c,outro)+(desvio?2:10))+Math.max(0,aproximacao)*1.6)return false;
   }
   return true;
 }
@@ -40,7 +40,7 @@ function decidir(c,carros,rampas,s,dt){
     const lado=c.x>faixa?-1:1;
     const destino=lado>0?1.5*faixa:.5*faixa;
     const visivel=c.metros-s;
-    const opcional=c.podeMudar && visivel>30 && visivel<Math.max(95,velocidadeBase(c.metros)*2.65);
+    const opcional=c.podeMudar && (c.especial || visivel>30) && visivel<Math.max(95,velocidadeBase(c.metros)*2.65);
     if(desvio || opcional){
       c.podeMudar=false;
       if(desvio)c.sinal+=dt;
@@ -51,7 +51,7 @@ function decidir(c,carros,rampas,s,dt){
          (!desvio || d<=inicioDesvio) && livre(c,destino,carros,desvio)){
         c.mudanca={origem:c.x,destino,tempo:0,espera:Math.max(0,.85-c.sinal)};
       }
-      c.seta.position.x=lado*.73;
+      c.seta.position.x=lado*(c.largura-.635);
     }
   }
   const m=c.mudanca;
@@ -65,8 +65,12 @@ function decidir(c,carros,rampas,s,dt){
   c.seta.visible=c.sinal>0 && c.sinal%.64<.34;
 
   const rampa=distanciaRampa(c,c.x,rampas);
-  let limite=rampa-recuo;
-  let meta=cruzeiro;
+  let limite=rampa-recuo-(c.raio-3.04);
+  let meta=c.cruzeiro??cruzeiro;
+  if(c.especial && limite<100){
+    // Frear com antecedência se não houver faixa livre para contornar a rampa.
+    meta=Math.min(meta,Math.sqrt(16*Math.max(0,limite)));
+  }
   if(limite<inicioDesvio-recuo){
     // Se não surgiu espaço, ceda a vez e pare antes da chapa.
     meta=Math.min(meta,Math.sqrt(2*3.1*Math.max(0,limite)));
@@ -74,12 +78,12 @@ function decidir(c,carros,rampas,s,dt){
   for(const outro of carros){
     if(outro===c || outro.atingido || outro.velocidade<0 || outro.metros<=c.metros)continue;
     if(!ocupa(outro,c.x) && !(c.mudanca && ocupa(outro,c.mudanca.destino)))continue;
-    const folga=outro.metros-c.metros-intervalo;
+    const folga=outro.metros-c.metros-intervalo(c,outro);
     limite=Math.min(limite,folga);
     meta=Math.min(meta,Math.sqrt(outro.velocidade**2+6*Math.max(0,folga-2)));
   }
   const v=c.velocidade;
-  c.velocidade=Math.min(Math.max(0,limite)/Math.max(dt,.0001),Math.max(v-5*dt,Math.min(meta,v+3.6*dt)));
+  c.velocidade=Math.min(Math.max(0,limite)/Math.max(dt,.0001),c.especial?Math.min(meta,v+6*dt):Math.max(v-5*dt,Math.min(meta,v+3.6*dt)));
   c.freio.visible=c.velocidade<.1 || c.velocidade<v-.001;
 }
 

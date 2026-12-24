@@ -99,8 +99,9 @@ export function criarCombate(cena,fisica) {
   }
 
   function derrubar(r,motivo,s,estrada,carro=null,lado=r.ladoImpacto) {
-    const saida=saidaLateral(r.x,lado,motivo,r.velocidade);
-    const credito=!carro || r.creditoCarro>0;
+    const especial=motivo==='raio'||motivo==='rajada';
+    const saida=!especial&&saidaLateral(r.x,lado,motivo,r.velocidade);
+    const credito=!especial && motivo!=='capivara' && (!carro || r.creditoCarro>0);
     if (credito) {
       derrubados++;
       const nome = r.amigo.nome.toUpperCase();
@@ -185,6 +186,10 @@ export function criarCombate(cena,fisica) {
     r.esperaRaspao=Math.max(0,r.esperaRaspao-dt);
     if (r.protecaoRetorno>0) return;
     const contato=estrada.contatoCarro(r.metros,r.x,r.moto.altura,r.velocidade,dt,!!r.impulso);
+    if(!contato?.direto){
+      const ladoCapivara=estrada.contatoCapivara(r.metros,r.x,r.moto.altura,r.velocidade,dt);
+      if(ladoCapivara){derrubar(r,'capivara',s,estrada,null,ladoCapivara);return;}
+    }
     if (!contato) return;
     const {carro,lado,direto}=contato;
     if (direto) {
@@ -315,7 +320,17 @@ export function criarCombate(cena,fisica) {
       if (seta.textContent!==texto) seta.textContent = texto;
     }
   }
-  return { reiniciar, relogio, atualizar, ejetarJogador, get derrubados() { return derrubados; },
+  function atingirRival(r,tipo,s,estrada){
+    if(r.queda)return;
+    const lado=r.x>0?-1:1;
+    if(tipo==='abducao'){
+      r.queda={tempo:0,lado,altura:r.moto.altura,inclinacao:r.moto.chassi.rotation.z};
+      r.ataque=r.impulso=null;
+      r.aviso=0;
+      r.moto.reiniciarSalto();
+    }else derrubar(r,tipo,s,estrada,null,lado);
+  }
+  return { atingirRival, reiniciar, relogio, atualizar, ejetarJogador, get derrubados() { return derrubados; },
     get duracaoLenta() { return duracaoLenta; },
     get foco() { return foco; }, get alerta() { return alerta; },
     get tremor() { return tremor; }, get lenta() { return lenta; } };

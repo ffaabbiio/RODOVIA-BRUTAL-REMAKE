@@ -4,23 +4,39 @@ export const PISTA = {
   trecho: 12, trechos: 29
 };
 
+export const ESTADOS = {
+  PARANA:{uf:'PR',nome:'PARANÁ (SUPER EL NIÑO)',ceu:.56,nevoa:.009,cor:0x708d7d},
+  SANTA_CATARINA:{uf:'SC',nome:'SANTA CATARINA',ceu:.26,nevoa:.0053,cor:0xb2c1c8},
+  MINAS_GERAIS:{uf:'MG',nome:'MINAS GERAIS',ceu:0,nevoa:.005,cor:0xb6d4e5},
+  SAO_PAULO:{uf:'SP',nome:'SÃO PAULO',ceu:1.25,nevoa:.019,cor:0xb2a587},
+  RIO_DE_JANEIRO:{uf:'RJ',nome:'RIO DE JANEIRO',ceu:2.68,nevoa:.007,cor:0xc77a68}
+};
+const estadosDaCorrida=Object.keys(ESTADOS);
+export function sortearEstados(){
+  for(let i=estadosDaCorrida.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [estadosDaCorrida[i],estadosDaCorrida[j]]=[estadosDaCorrida[j],estadosDaCorrida[i]];
+  }
+}
+export const temaDoNivel=n=>ESTADOS[estadosDaCorrida[n.numero-1]];
+
 // Marcos em metros, faixa de cruzeiro em km/h. Intervalos medidos na pista.
 export const NIVEIS_DIFICULDADE = [
   { numero:1, inicio:0, nome:'Dia ensolarado', min:130, max:160,
     carros:5, contramao:2, troca:0, obstaculos:0, intervaloRampa:920,
-    curvas:.66, relevo:.62, agressividade:.32, armados:0, nevoa:.0068 },
+    curvas:.66, relevo:.62, agressividade:.32, nevoa:.0068 },
   { numero:2, inicio:2000, nome:'Fim de tarde', min:160, max:190,
     carros:8, contramao:2, troca:.35, obstaculos:2, intervaloRampa:510,
-    curvas:.88, relevo:.83, agressividade:.65, armados:0, nevoa:.008 },
+    curvas:.88, relevo:.83, agressividade:.65, nevoa:.008 },
   { numero:3, inicio:5000, nome:'Pôr do sol', min:190, max:220,
     carros:11, contramao:3, troca:.45, obstaculos:3, intervaloRampa:370,
-    curvas:1.12, relevo:1.18, agressividade:1.12, armados:0, nevoa:.0098 },
+    curvas:1.12, relevo:1.18, agressividade:1.12, nevoa:.0098 },
   { numero:4, inicio:10000, nome:'Noite', min:220, max:250,
     carros:13, contramao:4, troca:.52, obstaculos:4, intervaloRampa:305,
-    curvas:1.32, relevo:1.34, agressividade:1.48, armados:5, nevoa:.011 },
+    curvas:1.32, relevo:1.34, agressividade:1.48, nevoa:.011 },
   { numero:5, inicio:20000, nome:'Modo brutal', min:250, max:350, inicioMaxima:35000,
     carros:16, contramao:6, troca:.62, obstaculos:5, intervaloRampa:240,
-    curvas:1.58, relevo:1.54, agressividade:2, armados:10, nevoa:.018 }
+    curvas:1.58, relevo:1.54, agressividade:2, nevoa:.018 }
 ];
 
 export function nivelEm(metros) {

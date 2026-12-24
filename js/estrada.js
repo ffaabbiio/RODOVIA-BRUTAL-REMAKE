@@ -1,11 +1,15 @@
+import {criarEstados} from './estados.js';
+import {criarCapivara} from './capivara.js';
+import {temaDoNivel} from './config.js';
+import {criarOcorrencias} from './ocorrencias.js';
 import { criarTransito } from './transito.js';
 import { criarBonus } from './bonus.js';
-import {criarCarro} from './carros.js';
+import {criarCarro,criarUtilitario} from './carros.js';
 import {pavimento} from './materiais.js';
 import {nivel as qualidade,ajustarMapa} from './qualidade.js';
 import {criarEntorno} from './entorno.js';
 import * as T from 'three';
-import { PISTA as P, COMBATE, RAMPA, NIVEIS_DIFICULDADE, velocidadeBase } from './config.js';
+import { PISTA as P, ARMAS, COMBATE, RAMPA, NIVEIS_DIFICULDADE, velocidadeBase } from './config.js';
 import { criarColetavel } from './armas.js';
 import { formas, sombra } from './formas.js';
 
@@ -188,7 +192,7 @@ function palmeira(f,x,z,h,angulo) {
 }
 
 function paisagem(i) {
-  const f = formas(), luz = formas();
+  const f = formas(), luz = formas(), palmas=formas();
   for (const l of [-1,1]) {
     for (const z of [-4,0,4]) {
       f.caixa(0x535470,l*(margem+.33),.33,z,.15,.77,.17);
@@ -202,8 +206,8 @@ function paisagem(i) {
       luz.caixa(0xfff3bd,x-l*2.14,7.32,0,1.11,.064,.346);
       luz.caixa(0xff9933,x,1.09,0,.22,.285,.22);
     } else {
-      palmeira(f,x+l*(i%4)*.32,-1.35,5.3+(i*7%5)*1.04,i*l);
-      if (i%3 === 1) palmeira(f,x+1.55*l,3.9,4.8,i+1);
+      palmeira(palmas,x+l*(i%4)*.32,-1.35,5.3+(i*7%5)*1.04,i*l);
+      if (i%3 === 1) palmeira(palmas,x+1.55*l,3.9,4.8,i+1);
     }
     if (i%5===2) {
       const placa = l*(margem+.76);
@@ -221,26 +225,9 @@ function paisagem(i) {
   const grupo = f.malha(fosco);
   grupo.castShadow=true;
   grupo.add(luz.malha(luzPropria));
+  const folhas=palmas.malha(fosco);
+  grupo.add(folhas);
   return grupo;
-}
-
-function obstaculo(tipo) {
-  if (tipo==='cavalete') return cavalete();
-  const f=formas();
-  if (tipo==='cone') {
-    f.caixa(0x241e26,0,.055,0,.81,.11,.81);
-    f.tubo(0xff520a,[0,.1,0],[0,1,0],.36,.055,10);
-    for (const y of [.31,.62]) {
-      const r=.407-y*.335;
-      f.tubo(0xfff8dd,[0,y,0],[0,y+.13,0],r,r-.044,10);
-    }
-  } else {
-    f.oval(0x09091a,0,.024,0,1.25,.021,1.73);
-    f.oval(0x100d26,.69,.026,.92,.65,.023,.89);
-    f.oval(0x514990,-.36,.045,.11,.29,.008,1);
-    f.oval(0x4da3ac,.43,.043,.51,.12,.01,.56);
-  }
-  return f.malha(tipo==="cone"?fosco:luzPropria);
 }
 
 function criarRampa() {
@@ -267,25 +254,12 @@ function criarRampa() {
   return m;
 }
 
-function cavalete() {
-  const f = formas();
-  for (const s of [-1,1]) {
-    f.caixa(0x252539,.72*s,.104,0,.373,.19,.96);
-    f.caixa(0xd1bdab,.72*s,.58,0,.115,1.07,.116);
-    f.oval(0xff9417,.72*s,1.24,0,.118,.169,.118);
-  }
-  f.caixa(0xffede1,0,.783,0,2.06,.589,.142);
-  for (let i=-2;i<=2;i++) f.caixa(0xff421b,.375*i,.785,.08,.213,.596,.021,0,0,-.36);
-  const m = f.malha();
-  m.add(sombra(3.2,1.29));
-  return m;
-}
-
 export function criarEstrada(cena) {
   const piso = corredor(cena);
   const moldesLaterais=Array.from({length:12},(_,i)=>paisagem(i));
   const laterais=Array.from({length:P.trechos},(_,i)=>moldesLaterais[i%12].clone());
   cena.add(...laterais);
+  const estados=criarEstados(cena),capivara=criarCapivara(cena,posicionar);
   const arredores=criarEntorno(cena,margem);
   const cores = [0xffbf1c,0x2099cf,0xec5353,0xece5cd,0x7243d9,0xf48228,0x46cfb6];
   const moldes=cores.map((cor,i)=>criarCarro(cor,i,luzCarro));
@@ -297,7 +271,6 @@ export function criarEstrada(cena) {
     posicionar(teste,s,3.1,x);
     return {x,z:-3.1,velocidade:13};
   }
-  const tipos=['cone','oleo','cavalete','cone','oleo'];
   const maximo=NIVEIS_DIFICULDADE.at(-1);
   const objetos=[], rampas=[];
   let nivel=NIVEIS_DIFICULDADE[0], noite=0;
@@ -309,10 +282,14 @@ export function criarEstrada(cena) {
     objetos.push(o);
     return o;
   }
-  const veiculo=i=>registrar('carro',moldes[i%cores.length].clone(),3.04,1.56,1.365);
+  const especiais=new Map([[1,0],[4,2],[7,4],[9,1],[12,0],[13,3],[15,1]]);
+  function veiculo(i){
+    if(!especiais.has(i))return registrar('carro',moldes[i%cores.length].clone(),3.04,1.56,1.365);
+    const modelo=criarUtilitario(especiais.get(i),luzCarro);
+    const {w,z,h}=modelo.userData;
+    return registrar('carro',modelo,z+.94,h,w+.405);
+  }
   const trafego=Array.from({length:maximo.carros},(_,i)=>veiculo(i));
-  const obstaculos=tipos.map(tipo=>registrar(tipo,obstaculo(tipo),tipo==='oleo'?1.55:1.16,
-    tipo==='oleo'?.05:tipo==='cone'?1:1.38,tipo==='cone'?.78:1.32));
   const moldeRampa=criarRampa();
   for(let i=0;i<2;i++) {
     const modelo=moldeRampa.clone();
@@ -321,6 +298,7 @@ export function criarEstrada(cena) {
   }
   const atualizarTransito=criarTransito(trafego,rampas);
   const bonus=criarBonus(cena,posicionar);
+  const ocorrencias=criarOcorrencias(registrar,criarCarro(0x132139,2,luzCarro),trafego,rampas);
   const itens = Array.from({length:Math.ceil((fim+8)/COMBATE.intervaloColeta)},criarColetavel);
   cena.add(...itens.map(item => item.raiz));
   let relogio, proximaColeta;
@@ -328,12 +306,15 @@ export function criarEstrada(cena) {
   function sortearItem(item,primeiro = false) {
     item.metros = proximaColeta;
     item.x = (primeiro ? .5 : sortearFaixa())*faixa;
+    // Um dos pilotos próximos e outro do pelotão disputam a trajetória.
+    item.pilotoProximo=Math.floor(Math.random()*3);
+    item.pilotoPelotao=3+Math.floor(Math.random()*5);
     item.sortear();
     item.raiz.visible = false;
     proximaColeta += COMBATE.intervaloColeta + Math.random()*COMBATE.variacaoColeta;
   }
 
-  function atualizarItens(s,dt,moto) {
+  function atualizarItens(s,dt) {
     relogio += dt;
     for (const item of itens) {
       const d = item.metros-s;
@@ -344,10 +325,36 @@ export function criarEstrada(cena) {
       item.raiz.position.set(centro(s,d)+item.x,altura(s,d),-d);
       item.raiz.rotation.x = altura(s,d+.5)-altura(s,d-.5);
       item.animar(relogio);
-      if (!moto.caindo && moto.altura<1.55 && Math.abs(d)<Math.max(1.65,moto.velocidade*dt*.51) && Math.abs(item.x-moto.raiz.position.x)<1.24) {
-        moto.equipar(item.tipo);
-        sortearItem(item);
+    }
+  }
+
+  // Todos já avançaram neste quadro. A fração de entrada resolve empates
+  // sem dar vantagem ao primeiro piloto da lista, mesmo a 350 km/h.
+  function recolherArmas(s,dt,moto,rivais){
+    for(const item of itens){
+      if(!item.raiz.visible)continue;
+      let melhor=Infinity,vencedor=null;
+      for(let i=-1;i<rivais.length;i++){
+        const r=i<0?null:rivais[i];
+        if(r && (r.arma||r.queda||r.ataque||r.impulso||r.recuperacao>0))continue;
+        const veiculo=r?r.moto:moto;
+        if(veiculo.caindo||veiculo.altura>=1.55)continue;
+        const x=r?r.x:moto.raiz.position.x;
+        if(Math.abs(item.x-x)>=1.24)continue;
+        const d=item.metros-(r?r.metros:s);
+        const passo=(r?r.velocidade:moto.velocidade)*dt;
+        if(d>1.65||d< -1.65-passo)continue;
+        const entrada=Math.max(0,1+(d-1.65)/Math.max(.001,passo));
+        if(entrada<melhor){melhor=entrada;vencedor=r;}
       }
+      if(melhor===Infinity)continue;
+      if(vencedor){
+        vencedor.arma=item.tipo;
+        vencedor.usos=COMBATE.usos;
+        vencedor.piloto.equipar(item.tipo,false);
+        if(!moto.poderes.aviso)moto.aviso(vencedor.amigo.nome.toUpperCase()+' PEGOU '+ARMAS[item.tipo].nome.toUpperCase());
+      }else moto.equipar(item.tipo);
+      sortearItem(item);
     }
   }
 
@@ -387,7 +394,6 @@ export function criarEstrada(cena) {
     while(ocupado(r.x))r.metros+=12;
   }
   function definirNivel(novo,s,reinicio=false) {
-    const anterior=nivel;
     nivel=novo;
     if (reinicio) {
       curvas=nivel.curvas; relevo=nivel.relevo;
@@ -406,7 +412,7 @@ export function criarEstrada(cena) {
       // Reserva o fim da lista para a contramão. Nenhum carro visível
       // troca de sentido ou desaparece ao cruzar um marco de distância.
       const contra=i>=mesma;
-      const o=trafego[contra ? trafego.length-1-(i-mesma) : i];
+      const o=trafego[contra ? maximo.carros-1-(i-mesma) : i];
       if (!reinicio && Number.isFinite(o.metros)) continue;
       let d=contra ? 75+(i-mesma)*fim/nivel.contramao : 40+i*fim/mesma;
       const externa=reinicio && i<3 && !contra && d<165;
@@ -420,15 +426,14 @@ export function criarEstrada(cena) {
       if(externa)o.podeMudar=false;
       if (reinicio && i===3 && !contra && nivel.troca) o.podeMudar=true;
     }
-    for (let i=0;i<nivel.obstaculos;i++) {
-      if (reinicio || i>=anterior.obstaculos) colocar(obstaculos[i],s+148+i*79,i%2 ? 1.5 : -.5);
-    }
   }
 
   function reiniciar(s=0,novo=NIVEIS_DIFICULDADE[0]) {
     teste?.removeFromParent();
     relogio=0;
+    capivara.limpar();
     bonus.reiniciar(s);
+    ocorrencias.reiniciar(s);
     // Na faixa interna a primeira arma fica logo depois do pouso.
     proximaColeta=s+93+velocidadeBase(s)*1.1;
     itens.forEach((item,i)=>sortearItem(item,i===0));
@@ -443,18 +448,14 @@ export function criarEstrada(cena) {
   }
 
   function reciclar(o,s) {
-    const carro=o.tipo==='carro';
-    const fila=carro?trafego:obstaculos;
-    const limite=carro?nivel.carros:nivel.obstaculos;
     let ultimo=s+210;
-    for (const outro of fila) {
-      if (Number.isFinite(outro.metros) && (outro.velocidade<0)===(o.velocidade<0)) ultimo=Math.max(ultimo,outro.metros);
+    for (const outro of trafego) {
+      if (!outro.especial && Number.isFinite(outro.metros) && (outro.velocidade<0)===(o.velocidade<0)) ultimo=Math.max(ultimo,outro.metros);
     }
-    const total=carro ? (o.velocidade<0?nivel.contramao:nivel.carros-nivel.contramao) : limite;
+    const total=o.velocidade<0?nivel.contramao:nivel.carros-nivel.contramao;
     const metros=ultimo+(fim+16)/total;
-    let pista=carro ? (o.velocidade<0?-faixaCarro():faixaCarro()) : sortearFaixa();
-    if (!carro && rampas.some(r=>Math.abs(r.metros-metros)<60)) pista=-1.5;
-    colocar(o,metros,pista,carro && o.velocidade>=0 ? 13 : o.velocidade);
+    const pista=o.velocidade<0?-faixaCarro():faixaCarro();
+    colocar(o,metros,pista,o.velocidade>=0 ? 13 : o.velocidade);
   }
   function avancarSalto(moto,metros,x,ritmo,dt) {
     if (moto.caindo) return false;
@@ -473,9 +474,9 @@ export function criarEstrada(cena) {
       if (Math.abs(d)>carro.raio || Math.abs(dx)>=carro.largura) continue;
       // Recupera a face de entrada mesmo a 350 km/h contra o trânsito.
       const antes=d+(velocidade-carro.velocidade)*dt;
-      const dianteira=antes>=carro.raio || d>=2.05 || (d>=0 && Math.abs(dx)<.77);
+      const dianteira=antes>=carro.raio || d>=carro.raio-.99 || (d>=0 && Math.abs(dx)<.77);
       const lado=Math.sign(dx) || (x>0 ? -1 : 1);
-      if (dianteira && (Math.abs(dx)<=1 || empurrado)) {
+      if (dianteira && (Math.abs(dx)<=carro.largura-.365 || empurrado)) {
         carro.podeMudar=false;
         return {carro,lado,direto:true};
       }
@@ -485,6 +486,7 @@ export function criarEstrada(cena) {
   }
 
   function atualizar(s,dt,moto,escuro=0) {
+    const uf=moto?temaDoNivel(nivel).uf:null;
     noite=escuro;
     curvas=moto?T.MathUtils.damp(curvas,nivel.curvas,1.4,dt):1;
     relevo=moto?T.MathUtils.damp(relevo,nivel.relevo,1.4,dt):1;
@@ -500,8 +502,11 @@ export function criarEstrada(cena) {
       laterais[i].position.set(centro(s,d),altura(s,d),-d);
       laterais[i].visible=(!!moto||d>35)&&d<[82,116,155,195][qualidade];
       laterais[i].castShadow=d<34;
+      laterais[i].children[1].visible=!moto||uf==='RJ';
     }
-    arredores(s,laterais,noite,!moto);
+    arredores(s,laterais,noite,!moto,uf);
+    estados(uf,s,dt,laterais);
+    capivara.atualizar(s,dt,uf==='PR'?moto:null,rampas);
     for (const r of rampas) {
       if (r.metros<s-80) {
         const ultima=Math.max(rampas[0].metros,rampas[1].metros);
@@ -519,7 +524,7 @@ export function criarEstrada(cena) {
     }
     const pousou=avancarSalto(moto,s,moto.raiz.position.x,moto.velocidade,dt);
     moto.iluminar(noite);
-    atualizarItens(s,dt,moto);
+    atualizarItens(s,dt);
     let impacto=false;
     let ejecao=null, raspao=null;
     if (teste?.parent) {
@@ -528,11 +533,12 @@ export function criarEstrada(cena) {
       posicionar(teste,s,dados.metros-s,dados.x);
       if (!moto.caindo) teste.removeFromParent();
     }
+    ocorrencias.atualizar(s,dt,moto,nivel);
     atualizarTransito(s,dt);
     for (const o of objetos) {
       o.metros+=dt*o.velocidade;
       let d=o.metros-s;
-      if (d < -14) {
+      if (!o.especial && d < -14) {
         reciclar(o,s);
         d=o.metros-s;
       }
@@ -551,7 +557,11 @@ export function criarEstrada(cena) {
     if (!moto.caindo && !moto.invencivel && !moto.quedaTrilho) {
       const velocidade=moto.velocidade;
       const contato=contatoCarro(s,moto.raiz.position.x,moto.altura,velocidade,dt);
-      if (contato?.direto) {
+      const ladoCapivara=!contato?.direto&&capivara.contato(s,moto.raiz.position.x,moto.altura,velocidade,dt);
+      if(ladoCapivara){
+        impacto=true;
+        ejecao={tipo:'capivara',velocidade,lado:ladoCapivara};
+      }else if (contato?.direto) {
         const {carro,lado}=contato;
         // Preserve a posição real do carro, inclusive quando freia na fila.
         impacto=true;
@@ -559,22 +569,12 @@ export function criarEstrada(cena) {
           carro:{origem:carro,x:carro.x,z:s-carro.metros,velocidade:carro.velocidade}};
       } else if (contato) {
         if (moto.rasparCarro(contato.lado)) raspao=contato;
-      } else {
-        // Uma colisão não pode cobrar também o dano de um obstáculo sob o carro.
-        for (const o of obstaculos) {
-          if (o.atingido || moto.altura>=o.alto || Math.abs(o.metros-s)>=Math.max(o.raio,velocidade*dt*.51) ||
-              Math.abs(o.x-moto.raiz.position.x)>=o.largura) continue;
-          if (o.tipo==='cavalete') impacto=moto.colidir() || impacto;
-          else moto.obstaculo(o.tipo);
-          o.atingido=true;
-          o.modelo.visible=false;
-        }
       }
     }
     return {impacto,pousou,ejecao,raspao};
   }
   return {
-    atualizar, reiniciar, objetos, definirNivel, avancarSalto, posicionar, carroTeste, contatoCarro,
+    atualizar, reiniciar, objetos, armas:itens, recolherArmas, definirNivel, avancarSalto, posicionar, carroTeste, contatoCarro, contatoCapivara:capivara.contato,
     get nivel() { return nivel; }, get noite() { return noite; },
     curva: s => T.MathUtils.clamp(centro(s,42)/2.45,-1,1),
     direcao: s => curvas*(15/83*Math.cos(s/83-.85)+6/51*Math.cos(s/51+2.9))

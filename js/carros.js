@@ -165,3 +165,84 @@ export function criarCarro(cor,i,luzes){
   grupo.add(m,longe,farois,sombra(3.59,6.42),sinal,freio);
   return grupo;
 }
+
+// Dimensões externas em metros. Mesma ordem de filhos e LOD dos automóveis.
+const frota=[
+  ['Picape',2.08,5.65,1.92,0x385575],
+  ['Van',2.13,6.1,2.56,0xe2e6df],
+  ['Baú',2.48,8.2,3.59,0xd53128],
+  ['Ônibus',2.51,10.6,3.28,0x087d88],
+  ['Carreta',2.56,14.6,3.92,0x234d92]
+];
+export function criarUtilitario(i,luzes){
+  const [nome,l,p,h,cor]=frota[i],w=l/2,z=p/2;
+  const pesado=i>=2,bus=i===3,carga=i===2||i===4;
+  const aro=pesado?.48:.39, cintura=pesado?1.54:1.08;
+  const teto=carga?h-.38:h, fim=bus||i===1?z:-z+(carga?2.35:3.72);
+  const eixos=[-z+(bus?1.95:1.05),z-(bus?2.18:1.14)];
+  if(i===4)eixos.push(-z+3.5,z-2.24,z-3.34);
+  const led=formas(),stop=formas();
+  function montar(detalhe){
+    const f=formas(),b=f.caixa;
+    b(grafite,0,.56,0,l-.32,.42,p-.16);
+    b(cor,0,(cintura+.35)/2,(fim-z)/2,l,cintura-.35,fim+z);
+    const a=-z+(pesado?.06:i===1?.76:1.33);
+    const t=a+(pesado?.24:.54);
+    casca(f,0x142b39,[[a,w-.06,cintura-.03,cintura+.025],
+      [t,w-.08,cintura-.03,teto-.09],[fim-.05,w-.08,cintura-.03,teto-.09]]);
+    b(cor,0,teto-.075,(fim+t)/2,l-.09,.15,fim-t);
+    if(carga){
+      const frente=fim+.24;
+      b(0xd2d8db,0,(h+1.01)/2,(frente+z)/2,l,h-1.01,z-frente);
+      b(grafite,0,.88,(frente+z)/2,l,.22,z-frente);
+      b(cor,0,1.33,z+.012,l,.27,.03);
+      for(const x of [0,-w+.08,w-.08,-.42,.42])b(liga,x,(h+1)/2,z+.04,.046,h-1,.05);
+    }else if(i===0){
+      b(grafite,0,.81,(fim+z)/2,l,.13,z-fim);
+      b(cor,0,1.05,z-.07,l,.55,.14);
+      for(const s of [-1,1])b(cor,s*(w-.07),1.06,(fim+z)/2,.14,.54,z-fim);
+    }
+    for(const s of [-1,1]){
+      for(const e of eixos){
+        f.tubo(preto,[s*(w-.36),aro,e],[s*(w+.018),aro,e],aro,aro,14);
+        if(detalhe){
+          f.tubo(liga,[s*w,aro,e],[s*(w+.035),aro,e],aro*.62,aro*.62,12);
+          f.tubo(grafite,[s*w,aro,e],[s*(w+.045),aro,e],aro*.32);
+        }
+      }
+      for(let j=t+.06;j<fim;j+=1.36)b(grafite,s*(w-.073),(teto+cintura)/2,j,.052,teto-cintura,.105);
+      if(bus||carga)b(bus?0xf6b537:cor,s*w,bus?1.2:1.33,0,.026,.26,p-.12);
+      if(!detalhe)continue;
+      b(grafite,s*(w+.09),cintura+.27,t,.21,pesado?.38:.17,.16);
+      b(liga,s*w,cintura-.15,t+.94,.04,.05,.24);
+      if(carga)for(let j=fim+.42;j<z;j+=.45)b(0xb6bfc9,s*w,(h+1.55)/2,j,.024,h-1.6,.042);
+    }
+    b(preto,0,.78,-z-.01,l*.56,.43,.05);
+    b(grafite,0,.39,z,l,.17,.12);
+    if(detalhe){
+      for(let j=0;j<4;j++)b(liga,0,.64+j*.09,-z-.05,l*.51,.023,.035);
+      b(0xecead9,0,.57,z+.055,.48,.14,.03);
+      b(liga,0,.44,-z,l,.08,.13);
+      if(bus)b(0xd1d7dd,0,h+.055,.7,1.6,.14,3);
+    }
+    const m=f.malha(detalhe?pintura:acabamento);
+    m.layers.enable(9);
+    m.castShadow=m.receiveShadow=detalhe;
+    return m;
+  }
+  for(const s of [-1,1]){
+    led.caixa(0xe0f7ff,s*(w-.24),.82,-z-.045,.38,.16,.05);
+    led.caixa(0xff1422,s*(w-.22),.74,z+.065,.28,.135,.04);
+    stop.caixa(0xff1422,s*(w-.22),.74,z+.095,.32,.16,.03);
+    if(pesado)led.caixa(0xff3c13,s*(w-.16),h-.18,z+.055,.17,.07,.04);
+  }
+  const seta=new T.Mesh(caixaSeta,pisca),freio=stop.malha(luzFreio);
+  seta.name='Seta';freio.name='Freio';seta.visible=freio.visible=false;
+  seta.position.set(0,.94,z+.08);
+  const g=new T.Group(),longe=montar(false);
+  longe.visible=false;
+  g.name=nome;
+  g.userData={w,z,h};
+  g.add(montar(true),longe,led.malha(luzes),sombra(l*1.74,p+2.4),seta,freio);
+  return g;
+}

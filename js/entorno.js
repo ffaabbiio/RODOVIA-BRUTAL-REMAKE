@@ -50,12 +50,15 @@ export function criarEntorno(cena,margem){
     fragmentShader:`varying vec2 p;uniform float escuro;void main(){
       gl_FragColor=vec4(1.,.68,.31,escuro*pow(max(0.,1.-length(p)*2.),4.));}`
   }),58);
-  const todos=[arvores,predios,mato,halos],o=new T.Object3D();
+  const cor=color=>new T.MeshLambertMaterial({color});
+  const chaminés=lote(new T.CylinderGeometry(.37,.5,1,9),cor(0x994634),58);
+  const balizas=lote(new T.BoxGeometry(),new T.MeshBasicMaterial({color:new T.Color(5,.12,.03)}),174);
+  const todos=[chaminés,balizas,arvores,predios,mato,halos],o=new T.Object3D();
   function colocar(l,x,y,z,w,h,d,a=0){
     o.position.set(x,y,z);o.rotation.z=a;o.scale.set(w,h,d);o.updateMatrix();
     l.setMatrixAt(l.count++,o.matrix);
   }
-  return (s,trechos,noite,abertura)=>{
+  return (s,trechos,noite,abertura,uf)=>{
     escuro.value=noite;
     for(const m of todos)m.count=0;
     for(let i=0;i<trechos.length;i++){
@@ -64,15 +67,28 @@ export function criarEntorno(cena,margem){
       const trecho=Math.round((s-z)/12);
       for(const l of [-1,1]){
         const r=Math.abs(Math.sin(trecho*127.1+l*67.3));
-        if(Math.sin(trecho*.19+l)>.08&&(!abertura||l===-1)){
-          const h=6+19*r;
+        if(uf==='SP'){
+          const px=x+l*(17+5*r);
+          if(trecho%3===0){
+            const h=12+8*r;
+            colocar(chaminés,px+l*3,y+h*.5,z+5,3,h,3);
+            for(let k=0;k<3;k++)colocar(balizas,px+l*3,y+h-4*k,z+5,2.8,.32,2.8);
+          }
+        }
+        if(uf==='SP'){
+          const h=12+48*r,px=x+l*(31+12*r);
+          colocar(predios,px,y+h*.5-2,z,11,h+5,11);
+          colocar(balizas,px-l*5.54,y+h*.5,z-5,.14,h,.18);
+        }else if((abertura&&l===-1&&Math.sin(trecho*.19+l)>.08)){
+          const h=6+(abertura?19:38)*r;
           colocar(predios,x+l*(42+r*21),y+h*.5-5,z,8+r*12,h+8,10);
         }
         if(!trechos[i].visible||abertura)continue;
         if(noite>.01&&(i%12+(l===1?1:0))%3===0)
           colocar(halos,x+l*(margem-.9),y+7.28,z+.22,1,1,1);
+        if(uf!=='MG')continue;
         const h=5+8*r;
-        colocar(arvores,x+l*(12+r*6),y+h*.41,z,h,h,1);
+        colocar(arvores,x+l*(19+r*6),y+h*.41,z,h,h,1);
         if(z< -72)continue;
         for(let k=0;k<3;k++){
           const a=1.6+Math.sin(k+trecho);
