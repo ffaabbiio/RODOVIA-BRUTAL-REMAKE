@@ -27,7 +27,9 @@ function texturaNuvens(){
 export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
   const pmrem=new T.PMREMGenerator(render), loader=new RGBELoader();
   const mapas=[];
-  const u={dia:{value:null},tarde:{value:null},noite:{value:null},
+  const vale=new T.TextureLoader().load('./assets/texturas/vegetacao/vale-sc.webp');
+  vale.colorSpace=T.SRGBColorSpace;
+  const u={vale:{value:vale},dia:{value:null},tarde:{value:null},noite:{value:null},
     fase:{value:2},tempo:{value:0},rumo:{value:0},astro:{value:new T.Vector3()},
     ruidoSC:{value:texturaNuvens()},serra:{value:0},smog:{value:0},nuvens:{value:0},bruma:{value:cena.fog.color}};
   const material=new T.ShaderMaterial({
@@ -35,7 +37,7 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
     vertexShader:`varying vec3 raio;
       void main(){raio=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);}`,
     fragmentShader:`varying vec3 raio;
-    uniform sampler2D dia,tarde,noite,ruidoSC;
+    uniform sampler2D dia,tarde,noite,ruidoSC,vale;
     uniform vec3 astro,bruma;
     uniform float tempo,fase,rumo,nuvens,smog,serra;
     float hash(vec2 p){return fract(sin(dot(p,vec2(43.75,59.14)))*43758.54);}
@@ -78,7 +80,12 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
         float k=float(i),x=ang*(4.+k)+k*11.;
         float pico=.074-.036*k+.038*sin(x)+.026*sin(x*2.41)+.009*sin(x*7.)+.003*sin(x*31.);
         vec3 montanha=mix(bruma,vec3(.025,.048,.074),.38+k*.24);
-        c=mix(c,montanha,1.-smoothstep(pico,pico+.003,d.y));
+        c=mix(c,montanha,(1.-serra)*(1.-smoothstep(pico,pico+.003,d.y)));
+      }
+      if(serra>.001){
+        vec4 cristas=texture2D(vale,vec2(.5+ang*.36,clamp(.095+d.y*3.28,0.,1.)));
+        vec3 valeNebuloso=mix(cristas.rgb,bruma,.18+.6*(1.-smoothstep(.0,.13,d.y)));
+        c=mix(c,valeNebuloso,cristas.a*serra*smoothstep(-.04,.038,d.y));
       }
       c=mix(c,mix(bruma,vec3(1.4,.51,.12),1.-smoothstep(.039,.047,r)),.62*smog);
       c=mix(c,bruma,.63*max(0.,fase-3.));

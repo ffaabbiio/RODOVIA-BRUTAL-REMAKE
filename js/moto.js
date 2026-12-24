@@ -27,6 +27,14 @@ function criarRoda(z) {
   return roda;
 }
 
+export function motoDaDupla(){
+  const raiz=new T.Group(),casco=carenagem();
+  casco.children[0].material.color.setHex(0xd62818);
+  const rodas=[criarRoda(.764),criarRoda(-.764)];
+  raiz.add(casco,...rodas,sombra(2.3,3.9));
+  return {raiz,rodas};
+}
+
 function carenagem() {
   const f = formas(), pintura = formas();
   f.oval(preto,0,.56,-.12,.305,.35,.54);

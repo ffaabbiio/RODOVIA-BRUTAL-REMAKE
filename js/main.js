@@ -16,7 +16,7 @@ import { criarMoto } from './moto.js';
 import { criarEventosEstado } from './eventosEstado.js';
 import { criarEstrada } from './estrada.js';
 import { criarUI, criarGaragem } from './ui.js';
-import { liberarAudio, sinal, estadoAudio, atualizarMotor, tempoAudio, pouso, batida } from './audio.js';
+import { selecionarTrilha, liberarAudio, sinal, estadoAudio, atualizarMotor, tempoAudio, pouso, batida } from './audio.js';
 import { criarClima } from './ceu.js';
 
 const porId = id => document.getElementById(id);
@@ -92,6 +92,7 @@ const controles = criarControles(tela,navegar,()=>estado===CORRIDA,modo=>{
 
 function mudar(proximo) {
   estado=proximo;
+  if(estado===TELA_INICIAL||estado===SELECAO)selecionarTrilha(0);
   estadoAudio(estado===CORRIDA);
   anterior=0;
   controles.limpar();
@@ -228,6 +229,7 @@ async function correr() {
 // Uma nova tentativa reutiliza as motos, os pilotos e a pista já carregados.
 function repetir() {
   especiais.reiniciar();
+  selecionarTrilha(1,true);
   sortearEstados();
   fisica.limpar();
   distancia=impacto=0;
@@ -271,6 +273,7 @@ function avancarNivel() {
   estrada.reiniciar(distancia,proximo);
   rivais.reiniciar(distancia);
   moto.avancarNivel(velocidadeBase(distancia));
+  selecionarTrilha(proximo.numero);
   ui.nivel(proximo,true,destino);
 }
 
@@ -458,6 +461,7 @@ function quadro(agora) {
   const nivel=nivelEm(distancia);
   if (nivel!==estrada.nivel) {
     estrada.definirNivel(nivel,distancia);
+    selecionarTrilha(nivel.numero);
     ui.nivel(nivel,true);
   } else if (nivel.inicioMaxima!=null && distanciaAnterior<nivel.inicioMaxima && distancia>=nivel.inicioMaxima) {
     ui.nivel(nivel,true,nivel.inicioMaxima);

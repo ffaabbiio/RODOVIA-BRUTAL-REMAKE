@@ -41,7 +41,7 @@ function material(tipo){
   return new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,side:T.DoubleSide});
 }
 
-export function criarBonus(cena,posicionar){
+export function criarBonus(cena,posicionar,assentarBoost){
   const materiais=Object.fromEntries(Object.keys(cores).map(t=>[t,material(t)]));
   const sequencia=['velocidade','colete','reparo','velocidade','capacete','adrenalina'];
   const plano=new T.PlaneGeometry();
@@ -49,7 +49,7 @@ export function criarBonus(cena,posicionar){
     const placa=new T.Mesh(plano,materiais.velocidade);
     placa.visible=false;
     cena.add(placa);
-    return {placa};
+    return {placa,piso:new T.PlaneGeometry(1,1,1,3)};
   });
   let indice,proximo,tempo;
   // Um kit por metade de nível. O último nível continua após os 35 km,
@@ -80,6 +80,7 @@ export function criarBonus(cena,posicionar){
     }
     item.metros=proximo;
     item.faixa=indice===0 ? .5 : (Math.random()<.25?-1:1)*(Math.random()<.5 ? .5 : 1.5);
+    item.placa.geometry=item.tipo==='velocidade'?item.piso:plano;
     item.placa.material=materiais[item.tipo];
     item.placa.name='Bonus-'+item.tipo;
     item.placa.visible=false;
@@ -115,9 +116,7 @@ export function criarBonus(cena,posicionar){
       posicionar(placa,s,d,item.x);
       const piso=tipo==='velocidade';
       if(piso){
-        placa.rotation.x-=Math.PI/2;
-        placa.position.y+=.055;
-        placa.scale.set(3.12,5.4,1);
+        assentarBoost(placa,s,d,item.x);
       }else{
         placa.position.y+=1.14+.09*Math.sin(tempo*4);
         placa.scale.setScalar(1.43);

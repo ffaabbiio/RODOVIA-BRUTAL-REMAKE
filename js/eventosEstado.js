@@ -1,3 +1,4 @@
+import {criarRoubo} from './roubo.js';
 import * as T from 'three';
 import {temaDoNivel,ESTADOS} from './config.js';
 import {formas} from './formas.js';
@@ -52,6 +53,7 @@ function feixe(cor){
 }
 
 export function criarEventosEstado(cena,camera,combate){
+  const roubo=criarRoubo(cena,combate);
   const nave=disco(),{heli,rotor,cauda,led}=criarHeli();
   const verde=feixe(0x33ff9a),branco=feixe(0xfff8dd);
   const aviso=peca(new T.IcosahedronGeometry(.2,1),neon(0x92dcff));
@@ -73,6 +75,7 @@ export function criarEventosEstado(cena,camera,combate){
   const candidatos=[];
   let estado,espera,t,alvo,segundo,corpo,atingido,indice,tempoTiro,lado;
   function encerrar(){
+    roubo.limpar();
     for(const m of visuais)m.visible=false;
     if(corpo){corpo.visible=false;corpo=null;}
     cena.userData.heliAtivo=false;
@@ -84,6 +87,7 @@ export function criarEventosEstado(cena,camera,combate){
   reiniciar();
   function elegivel(r,s){
     const d=r.metros-s;
+    if(estado===ESTADOS.SAO_PAULO&&(r.moto.altura>.01||d<4||d>22))return false;
     if(r.queda||r.impulso||r.protecaoRetorno>0||!r.moto.raiz.visible||d<2||d>33)return false;
     proj.copy(r.moto.raiz.position);proj.y+=1.15;
     proj.project(camera);
@@ -189,7 +193,7 @@ export function criarEventosEstado(cena,camera,combate){
     faiscas.atualizar(dt);
     switch(tema){
       case ESTADOS.PARANA:return; // A estrada controla a travessia da capivara.
-      case ESTADOS.SAO_PAULO:return; // Reservado para um evento futuro.
+
     }
     if(!alvo){
       if(moto.caindo)return;
@@ -209,6 +213,15 @@ export function criarEventosEstado(cena,camera,combate){
       foco.y+=alvo.moto.altura;
     }
     switch(tema){
+      case ESTADOS.SAO_PAULO:{
+        const fase=roubo.atualizar(t,dt,s,moto,alvo,estrada,rivais);
+        if(fase==='fuga')atingido=true;
+        if(fase==='fim'||fase==='cancelar'){
+          encerrar();
+          if(fase==='cancelar')espera=1;
+        }
+        break;
+      }
       case ESTADOS.MINAS_GERAIS:nave.rotation.y+=dt*3.2;abduzir(s,estrada);break;
       case ESTADOS.SANTA_CATARINA:descarga(s,estrada);break;
       case ESTADOS.RIO_DE_JANEIRO:perseguir(dt,s,estrada);break;

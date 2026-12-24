@@ -1,3 +1,4 @@
+import {criarSerra} from './serraSC.js';
 import * as T from 'three';
 import {formas} from './formas.js';
 import {nivel} from './qualidade.js';
@@ -66,33 +67,81 @@ function havan(){
   f.tubo(cobre,[x-1.85,17,z],[x-1.85,18.2,z],.19,.41);
   f.tubo(cobre,[x+.76,13.56,z],[x+1.32,12.24,z+.39],.55,.39);
   b(0x336b60,x+1.15,13,z+.78,.91,1.55,.3,0,0,-.32);
-  const m=f.malha(fosco),logo=placa('HAVAN','#092b64','#efefe9',6.8,1.73);
-  logo.position.set(0,10.91,4.31);
-  const selo=placa('H','#092b64','#efefe9',1.55,1.18);
-  selo.position.set(0,12.43,4.32);
+  // Relevos, frisos e vãos de sombra da fachada.
+  for(const y of [8.56,8.84,9.48])b(0xb8b7ac,0,y,2.18,39,.095,.15);
+  for(const y of [1.4,1.65,2.55,2.8,3.56])b(0x907b62,x,y,z+2.2,4.4,.048,.045);
+  for(const l of [-1,1]){
+    f.oval(0x22463f,x+l*.26,14.76,z+.58,.11,.048,.053);
+    f.tubo(claro,[x+l*.31,14.16,z+.64],[x-l*.65,11.92,z+.84],.14,.22);
+  }
+  f.tubo(claro,[x,14.95,z+.56],[x,14.53,z+.75],.06,.108);
+  const m=f.malha(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,color:0xfff9eb}));
+  const attr=m.geometry.attributes;
+  const c=new T.Color();
+  for(let i=0;i<attr.position.count;i++){
+    const y=attr.position.getY(i),z=attr.position.getZ(i);
+    const ao=z<1&&y<9?.58:y<.45?.55:1.18;
+    c.fromBufferAttribute(attr.color,i).multiplyScalar(ao*(.86+.14*attr.normal.getZ(i)));
+    attr.color.setXYZ(i,c.r,c.g,c.b);
+  }
+  const tela=document.createElement('canvas');
+  tela.width=512;tela.height=208;
+  const lapis=tela.getContext('2d');
+  lapis.strokeStyle=lapis.fillStyle='#082458';lapis.lineWidth=8;
+  lapis.beginPath();lapis.ellipse(256,47,61,40,0,0,Math.PI*2);lapis.stroke();
+  lapis.textAlign='center';lapis.font='bold 93px Georgia';lapis.fillText('H',256,80);
+  lapis.fillRect(28,94,456,6);lapis.fillRect(28,201,456,6);
+  lapis.font='bold 128px Georgia';lapis.fillText('HAVAN',256,192,456);
+  const map=new T.CanvasTexture(tela);map.colorSpace=T.SRGBColorSpace;
+  const logo=new T.Mesh(new T.PlaneGeometry(8.7,3.21),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
+  logo.position.set(0,11.55,4.32);
   const fogo=formas();fogo.tubo(0xffac12,[x-1.85,18.16,z],[x-1.49,19.38,z],.43,.01,7);
-  m.add(logo,selo,fogo.malha(brilho));return m;
+  m.add(logo,fogo.malha(new T.MeshBasicMaterial({color:new T.Color(3.5,1.55,.07)})));return m;
 }
 
 function estacionamento(){
   const f=formas(),b=f.caixa;
-  b(0x676b70,0,-.32,0,25,.75,12.2);
+  b(0x858785,0,-.5,0,25,1.1,12.3);
   for(const x of [-9,1,10]){
     for(let i=-6;i<=6;i+=3)b(branco,x,.08,i,5,.03,.09);
     for(let i=0;i<4;i++){
       if((i+x)%4===0)continue;
-      const z=i*3-4.5,cor=[0xe0e1da,0x223140,0xb12716,0x9aabbb,0x424a53][(i+x+10)%5];
-      b(0x262729,x,.22,z,4.6,.16,2.1);
-      b(cor,x,.71,z,4.3,.72,1.82);
-      b(0x263644,x,1.21,z,2.54,.56,1.63);
-      b(0x38495a,x-1.36,1.23,z,.1,.71,1.59,0,0,-.79);
-      b(0x38495a,x+1.36,1.23,z,.1,.71,1.59,0,0,.79);
-      b(cor,x,1.27,z,.09,.44,1.65);
-      b(0x17191a,x-2.16,.72,z,.02,.31,.86);
-      b(0xeae5d1,x-2.18,.65,z,.02,.125,.42);
-      b(cor,x,1.5,z,2.49,.13,1.66);
+      const z=i*3-4.5,cor=[0xe0e1da,0x919494,0x992b26,0x9aabbb,0xf8f9f9][(i+x+10)%5];
+      b(0x262729,x,.11,z,4.48,.06,2.03);
+      // Seções fechadas. Vidros, teto e portas compartilham os mesmos contornos.
+      const alto=i%2?.13:0;
+      const perfis=[[-2.15,.76,.8],[-1.98,.88,.88],[-1.32,.929,.99],[-.56,.94,1.46+alto],
+        [.68,.94,1.49+alto],[1.4,.92,1.05],[2.02,.86,.98],[2.14,.78,.88]];
+      const pintura=[],vidro=[];
+      let anterior;
+      for(const [l,w,h] of perfis){
+        const base=Math.min(h-.04,.955);
+        const pontos=[[-.85,.32],[-1,.52],[-.98,base],[-.77,h-.038],[-.62,h],
+          [.62,h],[.77,h-.038],[.98,base],[1,.52],[.85,.32]].map(([u,v])=>[l,v,w*u]);
+        if(anterior){
+          for(let k=0;k<10;k++){
+            const j=(k+1)%10;
+            const janela=(l===-.56||l===1.4)?k>=2&&k<=6:l===.68&&(k===2||k===6);
+            const malha=janela?vidro:pintura;
+            malha.push(...anterior[k],...pontos[k],...pontos[j],...anterior[k],...pontos[j],...anterior[j]);
+          }
+        }else for(let k=1;k<9;k++)pintura.push(...pontos[0],...pontos[k],...pontos[k+1]);
+        anterior=pontos;
+      }
+      for(let k=1;k<9;k++)pintura.push(...anterior[0],...anterior[k+1],...anterior[k]);
+      for(const pontos of [pintura,vidro]){
+        const geo=new T.BufferGeometry();
+        geo.setAttribute('position',new T.Float32BufferAttribute(pontos,3));
+        geo.computeVertexNormals();
+        f.incluir(geo,pontos===vidro?0x344453:cor,x,0,z);
+      }
+      b(0x17191a,x-2.16,.62,z,.04,.22,.76);
+      b(0xeae5d1,x-2.19,.49,z,.02,.1,.38);
+      b(0x263039,x-2.16,.38,z,.04,.066,1.24);
       for(const s of [-1,1]){
-        b(0xffded2,x-2.16,.84,z+s*.59,.04,.16,.41);
+        b(0x1e2223,x+.12,1.18+alto*.5,z+s*.822,.072,.49+alto,.042,-s*.39);
+        b(cor,x-.82,1.05,z+s*.97,.22,.108,.15);
+        b(0xfff8df,x-2.16,.718,z+s*.54,.04,.103,.36);
         for(const j of [-1,1]){
           f.tubo(0x171a20,[x+1.37*j,.45,z+.93*s],[x+1.37*j,.45,z+.72*s],.37,.37,8);
           f.tubo(0x939494,[x+1.37*j,.45,z+.94*s],[x+1.37*j,.45,z+.93*s],.21,.21,8);
@@ -103,21 +152,10 @@ function estacionamento(){
   b(0x555c66,-4,3.5,0,.12,7,.12);
   b(0xffbd1d,-4,.53,0,.53,1,.53);
   b(0x434950,-4,7,0,2.35,.16,.38);
-  return f.malha(new T.MeshLambertMaterial({vertexColors:true,emissive:0x181820}));
+  return f.malha(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,emissive:0x101010}));
 }
 
-function arvoreSerra(){
-  const f=formas();
-  f.tubo(0x684532,[0,0,0],[0,4.3,0],.26,.12,6);
-  for(let i=0;i<4;i++){
-    const a=i*2.4,x=1.46*Math.sin(a),z=1.46*Math.cos(a);
-    f.tubo(madeira,[0,2,0],[x,4,z],.14,.08,5);
-    f.incluir(new T.DodecahedronGeometry(1.57),[0x456d28,0x749438,0x365e23,0x628938][i],x,4.44+i*.34,z);
-  }
-  return f.malha(fosco);
-}
-
-export function criarEstados(cena){
+export function criarEstados(cena,centro,alturaPista){
   const lotes=[],aux=new T.Object3D();
   function pool(m,n){
     const l=new T.InstancedMesh(m.geometry,m.material,n);
@@ -160,11 +198,8 @@ export function criarEstados(cena){
   casas.caixa(madeira,0,4.76,3.09,.17,1.57,.2);
   casas.caixa(branco,0,4.66,0,3.24,1.4,6);
   const casa=pool(casas.malha(fosco),32),loja=havan();cena.add(loja);
-  const vagas=pool(estacionamento(),5),arvoresSC=pool(arvoreSerra(),90);
-  const monte=(cor,n)=>pool(new T.Mesh(new T.IcosahedronGeometry(1,1),
-    new T.MeshLambertMaterial({color:cor,flatShading:true})),n);
-  const colina=monte(0x789841,42),serra=monte(0x375c3a,42),mata=monte(0x365728,380);
-  const cordilheira=monte(0x425c53,18);
+  const vagas=pool(estacionamento(),5);
+  const serraSC=criarSerra(cena,centro,alturaPista,pool,por);
   const pasto=pool(new T.Mesh(new T.SphereGeometry(1,10,6),new T.MeshLambertMaterial({color:0x548731})),78);
   const cerca=formas();
   for(let k=-6;k<6;k+=3)cerca.caixa(madeira,0,.68,k,.17,1.46,.17);
@@ -261,12 +296,7 @@ export function criarEstados(cena){
     granizo.visible=uf==='SC'&&cena.userData.granizo;
     granizo.material.uniforms.t.value=tempo;
     gelo.setDrawRange(0,84+54*nivel);
-    if(uf==='SC'){
-      for(let j=-4;j<=4;j++){
-        const a=j*1.37+s*.00043;
-        por(cordilheira,j*43,-16,-179+14*Math.sin(a),63,40+14*Math.sin(a+.2),42,j);
-      }
-    }
+    serraSC(uf==='SC',s);
     if(pr.visible){
       tornado.rotation.y=tempo*3;
       for(let i=0;i<42;i++){
@@ -299,29 +329,11 @@ export function criarEstados(cena){
         }else if(uf==='SC'){
           // Distância em trechos até a fachada mais próxima, positiva na aproximação.
           const pos=((i-4+32)%22)-10;
-          const patio=lado===1&&pos>=-4&&pos<=2;
           if(lado===1&&pos===0){
             loja.visible=true;loja.position.set(x+34,y-.3,z);loja.rotation.y=-.58;
           }
           if(lado===1&&pos>=-4&&pos<=-2)por(vagas,x+26,y,z);
-          const altura=24+7*Math.sin(i*.31+lado)+r*5;
-          const px=x+lado*(patio?84:65);
-          por(serra,px,y-8,z,33,altura+8,33,i*.07);
-          for(let j=0;j<7+nivel;j++){
-            const v=(j*3%10)/10;
-            const dx=10+v*19;
-            por(mata,px-lado*dx,y-9+(altura+8)*Math.sqrt(1-(dx/33)**2),z+6*Math.sin(j*17),5,3+r,5,j);
-          }
-          if(!patio){
-            por(colina,x+lado*34,y-7,z,22,14+r*6,18);
-            if(z> -115){
-              const h=.63+r*.5;
-              por(arvoresSC,p,y,z,h,h,h,i);
-              por(arvoresSC,x+lado*23,y+6+r*4,z+4,.86,1,.86,i+1);
-              por(mata,x+lado*11.8,y+.28,z+4,1.62,1.19,1.43);
-            }
-            if(i%11===7&&lado<0)por(casa,x-29,y+6+r*5,z,1,.9,1,.4);
-          }
+          if(i%11===7&&lado<0)por(casa,x-30,y+6,z,1,.95,1,.42);
         }else if(uf==='MG'){
           por(madeiraMG,x+lado*10,y,z);
           por(pasto,x+lado*31,y-5,z,21,11+r*5,15);

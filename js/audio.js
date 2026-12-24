@@ -1,7 +1,10 @@
 // Um único contexto para o motor, os efeitos, a trilha e as gravações opcionais.
 const chaveMudo='rodoviaBrutal.mudo';
 const chaveMusica='rodoviaBrutal.musica';
-const URL_TRILHA='./assets/sons/trilha.mp3';
+// Índice zero é compartilhado pela abertura e pela garagem.
+const trilhas=['Tela inicial','Nivel 1','Nivel 2','Nivel 3','Nivel 4','Nivel 5']
+  .map((nome,i)=>'./Musicas/'+encodeURIComponent(nome)+'.mp3'+(i===0?'?v=2':''));
+let faixa=0,carregamento=null;
 
 let ctx, master, compressor, ruido, motor, corrida=false, mudo=false, musicaAtiva=true, pitch=1;
 let voz, geracao=0, proximaVoz=0, ultimaBatida=-1;
@@ -10,13 +13,12 @@ const gravacoes=new Map();
 // Estado da trilha sonora (MP3 opcional ou rock anos 2000 sintetizado).
 let musicaGanho, musicaSaida, guitarraBus, distorcaoGuitarra, baixoBus, bateriaBus;
 let trilhaTimer=null, proximoPasso=0, passoAtual=0;
-// Cadastre aqui os MP3 opcionais publicados, por exemplo
-// URL_TRILHA ou './assets/sons/gritos/Claudio.mp3'. Sem gravações usamos o sintetizador.
+// Gravações opcionais de voz dos pilotos.
 const mp3Disponiveis=new Set([]);
-let mp3Estado=mp3Disponiveis.has(URL_TRILHA)?'pendente':'ausente'; // 'pendente' | 'carregando' | 'pronto' | 'ausente'
+let mp3Estado='pendente';
 let mp3Buffer=null, mp3Fonte=null, mp3Inicio=0, mp3Pausa=0;
 
-const VOLUME_MUSICA=.166; // 20% abaixo de .208
+const volumeTrilha=()=>mp3Estado==='ausente' ? .166 : .50;
 
 try { mudo=localStorage.getItem(chaveMudo)==='1'; } catch {}
 try {
@@ -456,24 +458,40 @@ function pararSynth() {
   proximoPasso=0;
 }
 
+export function selecionarTrilha(nivel,reiniciar=false) {
+  if(faixa===nivel && !reiniciar)return;
+  carregamento?.abort();
+  carregamento=null;
+  pararSynth();
+  pararMp3();
+  mp3Pausa=0;
+  if(faixa!==nivel || !mp3Buffer){
+    faixa=nivel;
+    mp3Buffer=null;
+    mp3Estado='pendente';
+  }
+  atualizarMusica();
+}
+
 async function tentarCarregarMp3() {
   if (mp3Estado!=='pendente') return;
+  const pedido=new AbortController();
+  carregamento=pedido;
   mp3Estado='carregando';
   try {
-    const resp=await fetch(URL_TRILHA);
-    if (!resp.ok) { mp3Estado='ausente'; return; }
-    const buf=await resp.arrayBuffer();
-    if (!ctx) { mp3Estado='ausente'; return; }
-    mp3Buffer=await ctx.decodeAudioData(buf);
+    const resp=await fetch(trilhas[faixa],{signal:pedido.signal});
+    if(!resp.ok)throw new Error('HTTP '+resp.status);
+    const buffer=await ctx.decodeAudioData(await resp.arrayBuffer());
+    // A decodificação pode terminar depois de um reinício ou troca de nível.
+    if(pedido!==carregamento)return;
+    mp3Buffer=buffer;
     mp3Estado='pronto';
-    // Se já estiver em corrida com música ligada, troca suavemente para o MP3.
-    if (musicaAudivel() && ctx.state==='running') {
-      pararSynth();
-      iniciarMp3();
-    }
   } catch {
+    if(pedido!==carregamento)return;
     mp3Estado='ausente';
   }
+  carregamento=null;
+  atualizarMusica();
 }
 
 function iniciarMp3() {
@@ -482,6 +500,9 @@ function iniciarMp3() {
   fonte.buffer=mp3Buffer;
   fonte.loop=true;
   fonte.connect(musicaGanho);
+  musicaGanho.gain.cancelScheduledValues(ctx.currentTime);
+  musicaGanho.gain.setValueAtTime(0,ctx.currentTime);
+  musicaGanho.gain.linearRampToValueAtTime(volumeTrilha(),ctx.currentTime+.24);
   const offset=mp3Pausa%mp3Buffer.duration;
   mp3Inicio=ctx.currentTime-offset;
   fonte.start(0,offset);
@@ -504,11 +525,11 @@ function atualizarMusica() {
   if (musicaAudivel() && ctx.state==='running') {
     if (mp3Estado==='pendente') tentarCarregarMp3();
     musicaGanho.gain.cancelScheduledValues(agora);
-    musicaGanho.gain.setTargetAtTime(VOLUME_MUSICA,agora,.12);
+    musicaGanho.gain.setTargetAtTime(volumeTrilha(),agora,.12);
     if (mp3Estado==='pronto') {
       pararSynth();
       iniciarMp3();
-    } else {
+    } else if(mp3Estado==='ausente') {
       pararMp3();
       iniciarSynth();
     }
@@ -566,7 +587,11 @@ function nota(hz,fim,duracao,forca,atraso=0,tipo='sine') {
 }
 const sopro=(hz,fim,d,v,a)=>nota(hz,fim,d,v,a,'ruido');
 export function somEvento(tipo){
-  if(tipo==='abducao'){
+  if(tipo==='roubo'){
+    nota(88,285,1.2,.115,0,'sawtooth');
+    nota(150,414,1.35,.07,.21,'triangle');
+    sopro(780,185,.36,.26);
+  }else if(tipo==='abducao'){
     nota(154,988,1.65,.16);
     nota(238,1460,1.75,.12,.08,'triangle');
     nota(560,1290,.61,.09,.62);

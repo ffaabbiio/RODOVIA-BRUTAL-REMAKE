@@ -238,7 +238,10 @@ function animarQueda(r,dt,s,estrada,velocidade) {
   else r.velocidade *= Math.exp(-dt*2.8);
   r.metros += r.velocidade*dt;
   const d = r.metros-s;
-  if(q.saida){
+  // Durante o roubo a posição da moto é independente da classificação do dono.
+  if(q.roubada){
+    if(t<3.25)return;
+  }else if(q.saida){
     r.x=voarMoto(q,chassi);
     estrada.posicionar(raiz,s,d,r.x);
     raiz.position.y+=nivelDoSolo(r.x);

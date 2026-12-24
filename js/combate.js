@@ -99,7 +99,7 @@ export function criarCombate(cena,fisica) {
   }
 
   function derrubar(r,motivo,s,estrada,carro=null,lado=r.ladoImpacto) {
-    const especial=motivo==='raio'||motivo==='rajada';
+    const especial=motivo==='raio'||motivo==='rajada'||motivo==='roubo';
     const saida=!especial&&saidaLateral(r.x,lado,motivo,r.velocidade);
     const credito=!especial && motivo!=='capivara' && (!carro || r.creditoCarro>0);
     if (credito) {
@@ -116,7 +116,7 @@ export function criarCombate(cena,fisica) {
         foco=r.x+(saida?lado*2.6:0);
       }
     }
-    r.queda = { tempo:0, lado, saida, inclinacao:r.moto.chassi.rotation.z,
+    r.queda = { tempo:0, lado, saida, roubada:motivo==='roubo', inclinacao:r.moto.chassi.rotation.z,
       altura:r.moto.altura, bateuNoCarro:!!carro };
     r.ataque = r.impulso = null;
     r.aviso = 0;
@@ -133,7 +133,7 @@ export function criarCombate(cena,fisica) {
     ponto.copy(r.moto.raiz.position);
     ponto.y += .45;
     if (carro) ponto.z-=.93;
-    if (ponto.z<6 && ponto.z>-85) faiscasRival.emitir(ponto,0xffad29);
+    if (motivo!=='roubo' && ponto.z<6 && ponto.z>-85) faiscasRival.emitir(ponto,0xffad29);
   }
 
   function atingir(r,golpe,moto,s,estrada) {
@@ -320,9 +320,9 @@ export function criarCombate(cena,fisica) {
       if (seta.textContent!==texto) seta.textContent = texto;
     }
   }
-  function atingirRival(r,tipo,s,estrada){
+  function atingirRival(r,tipo,s,estrada,direcao){
     if(r.queda)return;
-    const lado=r.x>0?-1:1;
+    const lado=direcao??(r.x>0?-1:1);
     if(tipo==='abducao'){
       r.queda={tempo:0,lado,altura:r.moto.altura,inclinacao:r.moto.chassi.rotation.z};
       r.ataque=r.impulso=null;

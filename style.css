@@ -416,11 +416,27 @@ meter::-moz-meter-bar { background:var(--ouro); }
 #poderes b,#avisoBonus{background:#071426e8;border-radius:5px;padding:4px 8px;white-space:nowrap;font:italic 900 clamp(10px,1.2vw,14px) Arial,sans-serif;letter-spacing:.025em}
 #poderes b{border-left:3px solid currentColor}
 #nitro{color:#4cefff} #protecaoColete{color:#87bdff} #protecaoCabeca{color:#ffda6e} #forcaExtra{color:#ff8768}
-#avisoBonus{position:absolute;left:50%;transform:translateX(-50%);bottom:21%;color:white;padding:7px 12px;border-bottom:2px solid #50ffdf;pointer-events:none}
+#avisoBonus{
+  position:absolute;top:max(18px,3.5vh,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  max-width:calc(100vw - 520px);width:max-content;white-space:normal;text-align:center;text-wrap:balance;
+  color:white;padding:6px 10px;border-bottom:2px solid #50ffdf;pointer-events:none;
+}
+/* Prioridade para as mensagens de combate e de mudança de fase. */
+#avisoBonus:has(~ #aviso:not([hidden]),~ #marco:not([hidden])){visibility:hidden}
+@media(max-width:960px){
+  #avisoBonus{
+    left:auto;transform:none;right:calc(max(var(--margem),env(safe-area-inset-right)) + 50px);
+    top:calc(max(18px,3.5vh,env(safe-area-inset-top)) + 42px);
+    max-width:calc(100vw - 215px);padding:4px 7px;
+  }
+}
+@media(min-width:461px) and (max-width:960px) and (min-height:501px){
+  #avisoBonus{top:calc(max(18px,3.5vh,env(safe-area-inset-top)) + 52px);right:calc(max(var(--margem),env(safe-area-inset-right)) + 58px)}
+}
 @media(max-height:560px){
   #poderes{grid-template-columns:auto auto;gap:3px}
   #corrida:has(#poderes b:not([hidden])) .lado{top:51%}
 }
-@media(max-height:460px){#poderes{gap:2px}#poderes b{padding:2px 5px}#avisoBonus{bottom:26%}}
+@media(max-height:460px){#poderes{gap:2px}#poderes b{padding:2px 5px}}
 #ocorrencia{position:absolute;bottom:13%;left:50%;transform:translateX(-50%);color:white;background:#08142ee6;border-left:4px solid #238aff;border-right:4px solid #ff3636;padding:5px 10px;white-space:nowrap;pointer-events:none;font:italic 900 clamp(10px,1.2vw,15px) Arial,sans-serif;letter-spacing:.04em}
 #marco{max-width:94vw;box-sizing:border-box;white-space:normal;text-align:center;font-size:clamp(11px,1.55vw,22px);width:max-content} @media(max-width:960px){#marco{top:max(76px,19vh);font-size:clamp(10px,2.7vw,15px);padding:.36em .65em} #nv{font-size:10px;padding:3px}}

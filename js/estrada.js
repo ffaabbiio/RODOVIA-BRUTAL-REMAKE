@@ -85,8 +85,33 @@ function ondulacao(amplitude, periodo, fase, distancia, d) {
 const centro = (s,d) => curvas*(ondulacao(15,83,-.85,s,d)+ondulacao(6,51,2.9,s,d));
 const altura = (s,d) => relevo*(ondulacao(4.2,75,-.64,s,d)+ondulacao(1.45,49,-.72,s,d));
 
+const passoPista=P.trecho/4;
+
+// O adesivo de 5,4 m cruza até duas divisões de 3 m do asfalto.
+function assentarBoost(placa,s,d,x){
+  const {position:pos,uv}=placa.geometry.attributes;
+  const inicio=-P.trecho-s%P.trecho;
+  const frente=d+2.7, fim=d-2.7;
+  let a=inicio+Math.floor((frente-inicio)/passoPista)*passoPista;
+  placa.rotation.set(0,0,0);
+  placa.scale.setScalar(1);
+  for(let i=0;i<4;i++){
+    const t=i===0?frente:Math.max(fim,a);
+    const u=(t-a)/passoPista;
+    const cx=T.MathUtils.lerp(centro(s,a),centro(s,a+passoPista),u)+x-placa.position.x;
+    const y=T.MathUtils.lerp(altura(s,a),altura(s,a+passoPista),u)+.035-placa.position.y;
+    pos.setXYZ(i*2,cx-1.56,y,d-t);
+    pos.setXYZ(i*2+1,cx+1.56,y,d-t);
+    uv.setY(i*2,(t-fim)/5.4);
+    uv.setY(i*2+1,(t-fim)/5.4);
+    if(i>0 && t>fim)a-=passoPista;
+  }
+  pos.needsUpdate=uv.needsUpdate=true;
+  placa.geometry.computeBoundingSphere();
+}
+
 function corredor(cena) {
-  const passo = P.trecho/4;
+  const passo = passoPista;
   const linhas = P.trechos*4+1;
   const perfil = [[-margem,0,margem,0,0xffffff]];
   for (const l of [-1,1]) {
@@ -259,7 +284,7 @@ export function criarEstrada(cena) {
   const moldesLaterais=Array.from({length:12},(_,i)=>paisagem(i));
   const laterais=Array.from({length:P.trechos},(_,i)=>moldesLaterais[i%12].clone());
   cena.add(...laterais);
-  const estados=criarEstados(cena),capivara=criarCapivara(cena,posicionar);
+  const estados=criarEstados(cena,centro,altura),capivara=criarCapivara(cena,posicionar);
   const arredores=criarEntorno(cena,margem);
   const cores = [0xffbf1c,0x2099cf,0xec5353,0xece5cd,0x7243d9,0xf48228,0x46cfb6];
   const moldes=cores.map((cor,i)=>criarCarro(cor,i,luzCarro));
@@ -297,7 +322,7 @@ export function criarEstrada(cena) {
     rampas.push({modelo});
   }
   const atualizarTransito=criarTransito(trafego,rampas);
-  const bonus=criarBonus(cena,posicionar);
+  const bonus=criarBonus(cena,posicionar,assentarBoost);
   const ocorrencias=criarOcorrencias(registrar,criarCarro(0x132139,2,luzCarro),trafego,rampas);
   const itens = Array.from({length:Math.ceil((fim+8)/COMBATE.intervaloColeta)},criarColetavel);
   cena.add(...itens.map(item => item.raiz));
