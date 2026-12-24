@@ -1,6 +1,6 @@
 import {saidaLateral,voarMoto,nivelDoSolo} from './defensa.js';
 import {acabamento} from './materiais.js';
-import { coleta, quebra } from './audio.js';
+import { coleta, quebra, tachao } from './audio.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PISTA, LIMITE_TRILHO, FISICA as F, COMBATE, ARMAS, RAMPA } from './config.js';
@@ -221,6 +221,7 @@ export async function criarMoto(cor = vermelho,modelo) {
   const eixo=rodas.reduce((a,b)=>a.position.z>b.position.z?a:b).position;
   let queda=null, quedaTrilho=null;
   let invencibilidade=0, esperaRaspao=0;
+  let tempoFaixaCentral=0, pulsoTachao=0, vibracaoCentral=0;
   function reiniciarSalto() {
     altura=velocidadeY=turbo=derrapagem=pouso=decolagem=0;
     noAr=false;
@@ -352,6 +353,7 @@ export async function criarMoto(cor = vermelho,modelo) {
   function reiniciar(largada=false) {
     queda=quedaTrilho=null;
     invencibilidade=esperaRaspao=0;
+    tempoFaixaCentral=pulsoTachao=vibracaoCentral=0;
     chassi.visible=true;
     reiniciarSalto();
     integridade=F.integridade;
@@ -387,6 +389,7 @@ export async function criarMoto(cor = vermelho,modelo) {
     protecao=0;
     invencibilidade=F.invencibilidade;
     defesa=esperaRaspao=0;
+    tempoFaixaCentral=pulsoTachao=vibracaoCentral=0;
     alvo=raiz.position.x;
     chassi.rotation.set(0,0,0);
     chassi.position.y=0;
@@ -429,6 +432,27 @@ export async function criarMoto(cor = vermelho,modelo) {
     const meta=cruzeiro*(poderes.boost>0?1.35:1)+5*T.MathUtils.smoothstep(turbo,0,.24);
     velocidade+=T.MathUtils.clamp(meta-velocidade,-dt*22,dt*(poderes.boost>0 ? 45 : turbo ? 30 : F.aceleracao));
     const x = raiz.position.x;
+    const naFaixaCentral = !noAr && altura < 0.08 && Math.abs(x) < 0.38;
+    if (naFaixaCentral) {
+      tempoFaixaCentral = Math.min(3, tempoFaixaCentral + dt);
+      if (tempoFaixaCentral > 0.22) {
+        const intensidade = T.MathUtils.clamp((tempoFaixaCentral - 0.22) / 1.1, 0, 1);
+        const ladoSaida = Math.sign(x) || (Math.sin(tempoFaixaCentral * 11) >= 0 ? 1 : -1);
+        alvo += (ladoSaida * (1.2 + 2.4 * intensidade) + Math.sin(tempoFaixaCentral * 26) * 2.8 * intensidade) * dt;
+        vibracaoCentral = 0.35 + 0.65 * intensidade;
+        pulsoTachao -= dt * Math.max(3, velocidade / 5.5);
+        if (pulsoTachao <= 0) {
+          tachao(0.55 + 0.45 * intensidade);
+          pulsoTachao = 1;
+        }
+      } else {
+        vibracaoCentral = Math.max(0, vibracaoCentral - dt * 4);
+      }
+    } else {
+      tempoFaixaCentral = Math.max(0, tempoFaixaCentral - dt * 2.5);
+      vibracaoCentral = Math.max(0, vibracaoCentral - dt * 4);
+      pulsoTachao = 0;
+    }
     defesa = Math.max(0,defesa-dt);
     derrapagem=Math.max(0,derrapagem-dt);
     alvo += (entrada.eixo * F.lateral * (derrapagem ? .36 : 1) + empurrao) * dt;
@@ -470,9 +494,9 @@ export async function criarMoto(cor = vermelho,modelo) {
       const peso = golpe.tipo === 'chute' ? .19 : golpe.tipo === 'soco' ? .09 : .23;
       balanco = Math.sin(golpe.fase*Math.PI)*golpe.lado*peso;
     }
-    const inclinacao = T.MathUtils.clamp(-vx*.052-curva*.16+balanco,-F.inclinacao,F.inclinacao);
+    const inclinacao = T.MathUtils.clamp(-vx*.052-curva*.16+balanco+Math.sin(tempoFaixaCentral*52)*0.042*vibracaoCentral,-F.inclinacao,F.inclinacao);
     chassi.rotation.z = T.MathUtils.damp(chassi.rotation.z,inclinacao,12,dt);
-    chassi.rotation.y = -vx*.012 + Math.sin(derrapagem*16)*derrapagem*.32;
+    chassi.rotation.y = -vx*.012 + Math.sin(derrapagem*16)*derrapagem*.32 + Math.sin(tempoFaixaCentral*44)*0.018*vibracaoCentral;
     piloto?.atualizar(dt,chassi.rotation.z,golpe);
   }
   function colidir(forte=true) {
@@ -502,6 +526,7 @@ export async function criarMoto(cor = vermelho,modelo) {
     poderes, aviso, coletarBonus, raiz, banco, chassi, girarRodas, simplificar, receberGolpe, atualizar, reiniciar, colidir, equipar, registrarAcertoArma,
     atualizarSalto, reiniciarSalto, iluminar, baterNoCarro, rasparCarro,
     get derrapando(){return derrapagem>0;},
+    get vibracaoCentral(){return vibracaoCentral;},
     get noAr() { return noAr; },
     get altura() { return altura; },
     get integridade() { return integridade; },

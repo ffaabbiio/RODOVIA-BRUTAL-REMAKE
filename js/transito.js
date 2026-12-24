@@ -8,7 +8,7 @@ const intervalo=(a,b)=>a.raio+b.raio+2.92; // Cerca de 5 m livres entre para-cho
 
 function ocupa(c,x){
   const m=c.mudanca;
-  return Math.abs(c.x-x)<2.2 || (m && (m.origem===x || m.destino===x));
+  return Math.abs(c.x-x)<2.2 || (m && (Math.abs(m.origem-x)<2.2 || Math.abs(m.destino-x)<2.2));
 }
 
 function distanciaRampa(c,x,rampas){
@@ -38,7 +38,9 @@ function decidir(c,carros,rampas,s,dt){
   const desvio=d<=alcance;
   if(!c.mudanca){
     const lado=c.x>faixa?-1:1;
-    const destino=lado>0?1.5*faixa:.5*faixa;
+    const baseDestino=lado>0?1.5*faixa:.5*faixa;
+    const desvioDest=c.especial?0:(lado>0?Math.max(-.32,Math.min(.32,c.desvio||0)):Math.max(c.largura>1.4?-.32:-.56,Math.min(.22,c.desvio||0)));
+    const destino=baseDestino+desvioDest;
     const visivel=c.metros-s;
     const opcional=c.podeMudar && (c.especial || visivel>30) && visivel<Math.max(95,velocidadeBase(c.metros)*2.65);
     if(desvio || opcional){

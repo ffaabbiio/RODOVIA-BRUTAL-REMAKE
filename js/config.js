@@ -5,11 +5,11 @@ export const PISTA = {
 };
 
 export const ESTADOS = {
-  PARANA:{uf:'PR',nome:'PARANÁ (SUPER EL NIÑO)',ceu:.56,nevoa:.009,cor:0x708d7d},
-  SANTA_CATARINA:{uf:'SC',nome:'SANTA CATARINA',ceu:.26,nevoa:.0053,cor:0xb2c1c8},
-  MINAS_GERAIS:{uf:'MG',nome:'MINAS GERAIS',ceu:0,nevoa:.005,cor:0xb6d4e5},
-  SAO_PAULO:{uf:'SP',nome:'SÃO PAULO',ceu:1.25,nevoa:.019,cor:0xb2a587},
-  RIO_DE_JANEIRO:{uf:'RJ',nome:'RIO DE JANEIRO',ceu:2.68,nevoa:.007,cor:0xc77a68}
+  PARANA:{uf:'PR',nome:'PARANÁ (SUPER EL NIÑO)',ceu:.22,nevoa:.0048,cor:0xa4b4b8},
+  SANTA_CATARINA:{uf:'SC',nome:'SANTA CATARINA',ceu:.18,nevoa:.0046,cor:0xb5c5cb},
+  MINAS_GERAIS:{uf:'MG',nome:'MINAS GERAIS',ceu:0,nevoa:.0036,cor:0xb8d7ea},
+  SAO_PAULO:{uf:'SP',nome:'SÃO PAULO',ceu:.34,nevoa:.0058,cor:0xa8b0b6},
+  RIO_DE_JANEIRO:{uf:'RJ',nome:'RIO DE JANEIRO',ceu:.06,nevoa:.0034,cor:0x9bd2ee}
 };
 const estadosDaCorrida=Object.keys(ESTADOS);
 export function sortearEstados(){

@@ -57,6 +57,10 @@ function asfalto() {
       ctx.fillRect(lado*(margem-.25)-.25,i*3,.5,3);
     }
   }
+  for (let i=0; i<4; i++) {
+    ctx.fillStyle = '#fff099';
+    ctx.fillRect(-.045, i*3+1.35, .09, .24);
+  }
   // Sombra suave das defensas, já incorporada ao piso.
   for (const l of [-1,1]) {
     const g = ctx.createLinearGradient(margem*l,0,(margem-1.65)*l,0);
@@ -170,14 +174,15 @@ function corredor(cena) {
   cena.add(estrada);
 
   const mapas=[asfaltoBase.map,asfaltoBase.normalMap,asfaltoBase.roughnessMap];
-  return s => {
+  return (s,uf) => {
     for (let i=0; i<linhas; i++) {
       const d = i*passo - P.trecho - s%P.trecho;
       const x = centro(s,d), y = altura(s,d);
       for (let j=0; j<perfil.length; j++) {
         const p = perfil[j], k = i*largura+2*j;
+        const fora = uf && Math.abs(p[2]) > margem + 4;
         xyz.setXYZ(k,x+p[0],y+p[1],-d);
-        xyz.setXYZ(k+1,x+p[2],y+p[3],-d);
+        xyz.setXYZ(k+1,x+(fora?Math.sign(p[2])*(margem+3.1):p[2]),y+(fora?-3.8:p[3]),-d);
       }
     }
     xyz.needsUpdate = true;
@@ -386,20 +391,30 @@ export function criarEstrada(cena) {
   const faixa=P.larguraFaixa;
   const sortearFaixa=()=>Math.floor(Math.random()*P.faixas)-1.5;
   const faixaCarro=()=>Math.random()<.5 ? .5 : 1.5;
+  function sortearDesvio(pista,largura){
+    if(Math.abs(pista)<1){
+      const dir=-Math.sign(pista);
+      return largura<=1.4 ? dir*(-.22+Math.random()*.78) : dir*(-.18+Math.random()*.50);
+    }
+    return (Math.random()-.5)*.64;
+  }
   function colocar(o,metros,pista,velocidade=0) {
+    const desvio=o.especial?0:sortearDesvio(pista,o.largura);
+    const xAlvo=pista*faixa+desvio;
     if(velocidade>0){
       // O carro entra a montante com tempo para sinalizar ou já após a rampa.
       while(true){
-        const r=rampas.find(r=>Math.abs(r.x-pista*faixa)<2.7 && metros>r.metros-42 && metros<r.metros+8);
+        const r=rampas.find(r=>Math.abs(r.x-xAlvo)<2.7 && metros>r.metros-42 && metros<r.metros+8);
         if(r){metros=r.metros+8;continue;}
         const vizinho=trafego.find(c=>c!==o && !c.atingido && c.velocidade>=0 &&
-          Math.abs(c.metros-metros)<13.99 && (Math.abs(c.x-pista*faixa)<2.2 || c.mudanca?.destino===pista*faixa));
+          Math.abs(c.metros-metros)<13.99 && (Math.abs(c.x-xAlvo)<2.2 || Math.abs((c.mudanca?.destino??Infinity)-xAlvo)<2.2));
         if(!vizinho)break;
         metros=vizinho.metros+14;
       }
     }
     o.metros=metros;
-    o.x=pista*faixa;
+    o.desvio=desvio;
+    o.x=xAlvo;
     o.velocidade=velocidade;
     o.atingido=false;
     o.mudanca=null;
@@ -521,16 +536,16 @@ export function criarEstrada(cena) {
     asfaltoBase.roughness=.98-.32*noite;
     luzPropria.color.setScalar(1.25+noite*3);
     luzCarro.color.setScalar(1+noite*4.5);
-    piso(s);
+    piso(s,uf);
     for (let i=0;i<laterais.length;i++) {
       const d=(i*P.trecho-s%(P.trechos*P.trecho)+P.trechos*P.trecho+12)%(P.trechos*P.trecho)-12;
       laterais[i].position.set(centro(s,d),altura(s,d),-d);
-      laterais[i].visible=(!!moto||d>35)&&d<[82,116,155,195][qualidade];
+      laterais[i].visible=(!!moto||d>35)&&d<[110,155,205,260][qualidade];
       laterais[i].castShadow=d<34;
       laterais[i].children[1].visible=!moto||uf==='RJ';
     }
     arredores(s,laterais,noite,!moto,uf);
-    estados(uf,s,dt,laterais);
+    estados(uf,s,dt,laterais,noite);
     capivara.atualizar(s,dt,uf==='PR'?moto:null,rampas);
     for (const r of rampas) {
       if (r.metros<s-80) {

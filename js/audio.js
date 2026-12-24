@@ -16,7 +16,10 @@ let trilhaTimer=null, proximoPasso=0, passoAtual=0;
 // Gravações opcionais de voz dos pilotos.
 const mp3Disponiveis=new Set([]);
 let mp3Estado='pendente';
-let mp3Buffer=null, mp3Fonte=null, mp3Inicio=0, mp3Pausa=0;
+let mp3Buffer=null, mp3Fonte=null, mp3Gain=null, mp3Inicio=0, mp3Pausa=0;
+let mp3Fade=null, geracaoTrilha=0;
+const mp3Cache=new Map();
+const CROSSFADE=1.6;
 
 const volumeTrilha=()=>mp3Estado==='ausente' ? .166 : .50;
 
@@ -458,65 +461,141 @@ function pararSynth() {
   proximoPasso=0;
 }
 
+function encerrarFade() {
+  if (!mp3Fade) return;
+  clearTimeout(mp3Fade.timer);
+  try { mp3Fade.fonte.stop(); } catch {}
+  try { mp3Fade.fonte.disconnect(); mp3Fade.gain.disconnect(); } catch {}
+  mp3Fade=null;
+}
+
+function fadeOutMp3(duracao=CROSSFADE) {
+  if (!mp3Fonte) return;
+  encerrarFade();
+  const fonte=mp3Fonte, g=mp3Gain;
+  mp3Fonte=null; mp3Gain=null;
+  if (!ctx || !g) {
+    try { fonte.stop(); } catch {}
+    try { fonte.disconnect(); } catch {}
+    return;
+  }
+  const agora=ctx.currentTime;
+  const atual=Math.max(0.0001,g.gain.value);
+  g.gain.cancelScheduledValues(agora);
+  g.gain.setValueAtTime(atual,agora);
+  g.gain.linearRampToValueAtTime(0,agora+duracao);
+  const timer=setTimeout(()=>{
+    if (mp3Fade?.fonte===fonte) encerrarFade();
+  },(duracao+0.12)*1000);
+  mp3Fade={fonte,gain:g,timer};
+}
+
+function preCarregarTrilha(indice) {
+  if (!ctx || indice<0 || indice>=trilhas.length || mp3Cache.has(indice)) return;
+  const url=trilhas[indice];
+  fetch(url)
+    .then(r=>r.ok?r.arrayBuffer():null)
+    .then(buf=>buf?ctx.decodeAudioData(buf):null)
+    .then(dec=>{ if (dec && !mp3Cache.has(indice)) mp3Cache.set(indice,dec); })
+    .catch(()=>{});
+}
+
 export function selecionarTrilha(nivel,reiniciar=false) {
   if(faixa===nivel && !reiniciar)return;
+  const mesmaFaixa=faixa===nivel;
   carregamento?.abort();
   carregamento=null;
-  pararSynth();
-  pararMp3();
+  const pedido=++geracaoTrilha;
+  faixa=nivel;
   mp3Pausa=0;
-  if(faixa!==nivel || !mp3Buffer){
-    faixa=nivel;
-    mp3Buffer=null;
-    mp3Estado='pendente';
+  if (!mesmaFaixa || !mp3Buffer) {
+    mp3Buffer=mp3Cache.get(nivel)||null;
+    mp3Estado=mp3Buffer?'pronto':'pendente';
   }
-  atualizarMusica();
+  if (mp3Estado==='pronto') {
+    pararSynth();
+    if (musicaAudivel() && ctx?.state==='running') {
+      fadeOutMp3(CROSSFADE);
+      iniciarMp3(CROSSFADE);
+    } else {
+      pararMp3();
+    }
+    preCarregarTrilha(faixa+1);
+    return;
+  }
+  // Enquanto carrega a próxima faixa, mantém a anterior tocando suavemente até o crossfade.
+  if (pedido===geracaoTrilha) atualizarMusica();
 }
 
 async function tentarCarregarMp3() {
   if (mp3Estado!=='pendente') return;
+  const alvo=faixa;
+  if (mp3Cache.has(alvo)) {
+    mp3Buffer=mp3Cache.get(alvo);
+    mp3Estado='pronto';
+    if (musicaAudivel() && ctx?.state==='running') {
+      pararSynth();
+      fadeOutMp3(CROSSFADE);
+      iniciarMp3(CROSSFADE);
+    }
+    preCarregarTrilha(alvo+1);
+    return;
+  }
   const pedido=new AbortController();
+  const geracao=geracaoTrilha;
   carregamento=pedido;
   mp3Estado='carregando';
   try {
-    const resp=await fetch(trilhas[faixa],{signal:pedido.signal});
+    const resp=await fetch(trilhas[alvo],{signal:pedido.signal});
     if(!resp.ok)throw new Error('HTTP '+resp.status);
     const buffer=await ctx.decodeAudioData(await resp.arrayBuffer());
-    // A decodificação pode terminar depois de um reinício ou troca de nível.
-    if(pedido!==carregamento)return;
+    mp3Cache.set(alvo,buffer);
+    if(pedido!==carregamento || geracao!==geracaoTrilha)return;
     mp3Buffer=buffer;
     mp3Estado='pronto';
+    carregamento=null;
+    if (musicaAudivel() && ctx?.state==='running') {
+      pararSynth();
+      fadeOutMp3(CROSSFADE);
+      iniciarMp3(CROSSFADE);
+    }
+    preCarregarTrilha(alvo+1);
+    return;
   } catch {
-    if(pedido!==carregamento)return;
+    if(pedido!==carregamento || geracao!==geracaoTrilha)return;
     mp3Estado='ausente';
   }
   carregamento=null;
   atualizarMusica();
 }
 
-function iniciarMp3() {
+function iniciarMp3(fade=0.35) {
   if (!mp3Buffer || mp3Fonte || !ctx) return;
   const fonte=ctx.createBufferSource();
+  const g=ctx.createGain();
+  const agora=ctx.currentTime;
   fonte.buffer=mp3Buffer;
   fonte.loop=true;
-  fonte.connect(musicaGanho);
-  musicaGanho.gain.cancelScheduledValues(ctx.currentTime);
-  musicaGanho.gain.setValueAtTime(0,ctx.currentTime);
-  musicaGanho.gain.linearRampToValueAtTime(volumeTrilha(),ctx.currentTime+.24);
+  g.gain.setValueAtTime(0,agora);
+  g.gain.linearRampToValueAtTime(1,agora+fade);
+  fonte.connect(g).connect(musicaGanho);
   const offset=mp3Pausa%mp3Buffer.duration;
-  mp3Inicio=ctx.currentTime-offset;
+  mp3Inicio=agora-offset;
   fonte.start(0,offset);
   mp3Fonte=fonte;
+  mp3Gain=g;
 }
 
 function pararMp3() {
+  encerrarFade();
   if (!mp3Fonte) return;
   if (ctx && mp3Buffer) {
     mp3Pausa=(ctx.currentTime-mp3Inicio)%mp3Buffer.duration;
   }
   try { mp3Fonte.stop(); } catch {}
-  mp3Fonte.disconnect();
+  try { mp3Fonte.disconnect(); mp3Gain?.disconnect(); } catch {}
   mp3Fonte=null;
+  mp3Gain=null;
 }
 
 function atualizarMusica() {
@@ -692,4 +771,9 @@ export function queda(amigo,colisao) {
   nota(110,38,.32,.37,.44);
   sopro(710,170,.36,.45,.44);
   tocarGritoAmigo(amigo);
+}
+export function tachao(forca = 1) {
+  if (!pronto()) return;
+  nota(92, 42, .055, .14 * forca);
+  sopro(680, 180, .04, .11 * forca);
 }

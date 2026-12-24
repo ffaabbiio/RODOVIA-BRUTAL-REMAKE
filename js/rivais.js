@@ -151,16 +151,17 @@ function pilotar(r,dt,s,moto,estrada,lista,tempo,vantagem) {
   // Um piloto por vez disputa a linha. Mantém o alvo até o fim da
   // ultrapassagem para não seguir cada pequena correção do guidão.
   const linha=Math.round(x/faixa)*faixa;
+  const naCentral=Math.abs(x)<0.72 && !moto.caindo && !moto.recuperando;
   const armaAlvo=buscarArma(r,estrada);
-  const disputa=!armaAlvo && r.posto===2 && !duelo && !moto.recuperando && Math.abs(d)<24;
+  const disputa=!armaAlvo && r.posto===2 && !duelo && !moto.recuperando && Math.abs(d)<(naCentral?26:24);
   if(!disputa || tempo>=r.ateCorredor)r.corredor=null;
-  if(disputa && r.corredor===null && Math.abs(linha)<=faixa && Math.abs(x-linha)<.69 &&
+  if(disputa && r.corredor===null && Math.abs(linha)<=faixa && (naCentral || Math.abs(x-linha)<.69) &&
      Math.abs(r.x-linha)<5 && tempo>(r.proximaDisputa??0)){
-    r.corredor=linha;
-    r.parearAte=d<2 ? tempo+3.65 : tempo;
+    r.corredor=naCentral?0:linha;
+    r.parearAte=d<(naCentral?3:2) ? tempo+(naCentral?3.8:3.65) : tempo;
     r.ateCorredor=r.parearAte+2.35;
-    r.proximaDisputa=tempo+7-.55*nivel.numero;
-    r.lado=Math.sign(r.x-linha)||r.lado;
+    r.proximaDisputa=tempo+(naCentral?2.8:7-.55*nivel.numero);
+    r.lado=Math.sign(r.x-(naCentral?0:linha))||r.lado;
   }
   const disputando=r.corredor!==null;
   // Dá tempo para o aviso de ataque e a resposta do jogador, sem forçar um golpe.
@@ -180,11 +181,11 @@ function pilotar(r,dt,s,moto,estrada,lista,tempo,vantagem) {
   if (duelo || Math.abs(d)<4) {
     if (Math.abs(d)>2.8) r.lado = Math.sign(r.x-x) || r.lado;
     if (Math.abs(x+r.lado*1.2)>limite && Math.abs(d)>2.3) r.lado *= -1;
-    alvo = x+r.lado*(duelo ? 1.28-.09*nivel.agressividade : 2.3);
+    alvo = x+r.lado*(duelo ? (naCentral ? 1.12 : 1.28-.09*nivel.agressividade) : 2.3);
   } else if (Math.sin(tempo*.31+r.indice)> .57) {
     alvo = variacao*1.25;
   }
-  if (nivel.numero>=4 && r.posto===2 && d>3 && d<13) alvo=x;
+  if ((nivel.numero>=4 && r.posto===2 && d>3 && d<13) || (naCentral && (r.posto===1 || r.posto===2) && d>2.2 && d<12)) alvo=x;
   if(disputando){
     alvo=r.corredor;
     if(d<3.2 && Math.abs(x-alvo)<1.2){
@@ -210,7 +211,7 @@ function pilotar(r,dt,s,moto,estrada,lista,tempo,vantagem) {
   }
   if (r.recuperacao>0) alvo = r.x;
   const anterior = r.x;
-  const passo = (duelo?8.3:6.5)*dt;
+  const passo = (duelo?(naCentral?9.2:8.3):6.5)*dt;
   r.x += clamp((alvo-r.x)*(1-Math.exp(-8*dt)),-passo,passo);
   // Conserva o lado durante o emparelhamento para não atravessar o jogador.
   if (Math.abs(d)<2.15) {

@@ -1,10 +1,11 @@
 import * as T from 'three';
 import {nivel} from './qualidade.js';
+import {obterPasto} from './texturasCenario.js';
 
 const {smoothstep}=T.MathUtils;
 const arquivo=nome=>'./assets/texturas/vegetacao/'+nome+'-sc.webp';
-const distancias=[9,10.4,12,13.5,15,16.5,19,23,28,34,41,50,61,74,92,116];
-const colunas=distancias.length,linhas=57;
+const distancias=[9,10.4,12,13.5,15,16.5,19,23,28,34,41,50,61,74,92,118];
+const colunas=distancias.length,linhas=68;
 const sorte=(i,k)=>{const v=Math.sin(i*145.27+k*9.135)*3777;return v-Math.floor(v);};
 
 // Reserva o terreno plano da loja e do estacionamento a cada 264 metros.
@@ -38,15 +39,20 @@ export function criarSerra(cena,centro,altura,pool,por){
   g.setIndex(indices);
   const map=textura('relva');
   map.wrapS=map.wrapT=T.RepeatWrapping;
-  const solo=new T.Mesh(g,new T.MeshBasicMaterial({map,vertexColors:true,side:T.DoubleSide}));
+  const pastoPBR=obterPasto(1,1);
+  const solo=new T.Mesh(g,new T.MeshStandardMaterial({
+    map,bumpMap:pastoPBR.bumpMap,bumpScale:.25,roughnessMap:pastoPBR.roughnessMap,
+    roughness:.92,metalness:0,vertexColors:true,side:T.DoubleSide
+  }));
+  solo.receiveShadow=true;
   solo.frustumCulled=false;solo.visible=false;cena.add(solo);
   const plano=new T.PlaneGeometry().translate(0,.5,0);
   function folhas(nome,max){
-    return pool(new T.Mesh(plano,new T.MeshBasicMaterial({
-      map:textura(nome),alphaTest:.36,side:T.DoubleSide
+    return pool(new T.Mesh(plano,new T.MeshStandardMaterial({
+      map:textura(nome),alphaTest:.36,side:T.DoubleSide,roughness:.85,metalness:0
     })),max);
   }
-  const altas=folhas('copa',150),baixas=folhas('bosque',150),arbustos=folhas('arbusto',380);
+  const altas=folhas('copa',190),baixas=folhas('bosque',190),arbustos=folhas('arbusto',460);
   const relevo=new Float32Array(tam);
   let anterior=Infinity;
   return (ativo,s)=>{
@@ -57,7 +63,7 @@ export function criarSerra(cena,centro,altura,pool,por){
     anterior=inicio;
     for(let i=0;i<linhas;i++){
       const id=inicio+i,m=id*4,d=m-s;
-      const cx=centro(s,d),cy=altura(s,d),recuo=smoothstep(76,180,d);
+      const cx=centro(s,d),cy=altura(s,d),recuo=smoothstep(110,245,d);
       for(let l=0;l<2;l++){
         const lado=2*l-1;
         const base=(l*linhas+i)*colunas;
@@ -79,13 +85,13 @@ export function criarSerra(cena,centro,altura,pool,por){
           }
           xyz.setXYZ(k,cx+lado*x,cy+relevo[k]*(1-.83*recuo)-recuo*9,-d);
         }
-        if(d>176||d< -9)continue;
-        if(!claro&&d<105){
+        if(d>240||d< -9)continue;
+        if(!claro&&d<140){
           if(r>.33){
             const x=raiz,h=4.2+4*r;
             por(r>.7?altas:baixas,cx+lado*x,cy+terreno(m,lado,x)-.19,-d,h*.92,h,1,-lado*.48);
           }
-          if(d<72&&v>.16){
+          if(d<92&&v>.16){
             por(arbustos,cx+lado*(10.8+r),cy-.43,-d,2.4+v*2,1.7+v,1,-lado*.52);
           }
           if(id%2===0){
@@ -93,7 +99,7 @@ export function criarSerra(cena,centro,altura,pool,por){
             por(v>.43?baixas:altas,cx+lado*x,cy+terreno(m,lado,x)-1-recuo*10,-d,h,h,1,-lado*.47);
           }
         }
-        if(id%2===0&&d<137){
+        if(id%2===0&&d<188){
           for(let j=0;j<4+nivel;j++){
             const x=43+j*6.4+3*sorte(a,j),h=10+sorte(a,j+8)*10;
             por(arbustos,cx+lado*x,cy+terreno(m,lado,x)*(1-.83*recuo)-recuo*9-h*.26,-d+v*3,h*1.3,h,1,-lado*.73);
@@ -102,7 +108,7 @@ export function criarSerra(cena,centro,altura,pool,por){
       }
     }
     xyz.needsUpdate=true;
-    if(mudou)uv.needsUpdate=cor.needsUpdate=true;
+    if(mudou){uv.needsUpdate=cor.needsUpdate=true;g.computeVertexNormals();}
   };
 }
 

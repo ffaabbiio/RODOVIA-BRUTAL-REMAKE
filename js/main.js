@@ -22,7 +22,7 @@ import { criarClima } from './ceu.js';
 const porId = id => document.getElementById(id);
 const tela = porId('jogo');
 const cena = new T.Scene();
-const camera = new T.PerspectiveCamera(49,1,.1,365);
+const camera = new T.PerspectiveCamera(49,1,.1,480);
 const render = new T.WebGLRenderer({ canvas:tela, antialias:false, alpha:false, powerPreference:'high-performance' });
 cena.fog = new T.FogExp2(0xf29295,.0098);
 const sol = new T.DirectionalLight(0xffd396,2.27);
@@ -374,7 +374,8 @@ function abertura(dt) {
 const pontoQueda=new T.Vector3(), centroQueda=new T.Vector3(), olharQueda=new T.PerspectiveCamera();
 function posicionarCamera(agora) {
   const retrato = T.MathUtils.clamp((1-camera.aspect)*1.85,0,1);
-  const tremer = Math.sin(agora*.084)*(impacto*.084+combate.tremor*.052);
+  const vibra = moto.caindo ? 0 : (moto.vibracaoCentral || 0);
+  const tremer = Math.sin(agora*.084)*(impacto*.084+combate.tremor*.052) + Math.sin(agora*.19)*vibra*.036;
   const x = moto.saidaLateral ? moto.ladoQueda*(LIMITE_TRILHO-1.15) : moto.raiz.position.x;
   const destaque = T.MathUtils.smoothstep(combate.lenta,0,.42)*
     T.MathUtils.smoothstep(combate.duracaoLenta-combate.lenta,0,.21);

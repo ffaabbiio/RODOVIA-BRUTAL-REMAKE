@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { sombraDinamica } from './qualidade.js';
 
 const tons=[
@@ -27,11 +28,21 @@ function texturaNuvens(){
 export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
   const pmrem=new T.PMREMGenerator(render), loader=new RGBELoader();
   const mapas=[];
+  let envProcedural=null;
+  try{
+    const sala=new RoomEnvironment();
+    envProcedural=pmrem.fromScene(sala,0.04);
+    cena.environment=envProcedural.texture;
+    cena.environmentIntensity=.55;
+    sala.traverse(o=>{o.geometry?.dispose?.();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose?.());else o.material.dispose?.();}});
+  }catch(e){console.warn('PMREM procedural indisponível',e);}
   const vale=new T.TextureLoader().load('./assets/texturas/vegetacao/vale-sc.webp');
   vale.colorSpace=T.SRGBColorSpace;
   const u={vale:{value:vale},dia:{value:null},tarde:{value:null},noite:{value:null},
     fase:{value:2},tempo:{value:0},rumo:{value:0},astro:{value:new T.Vector3()},
-    ruidoSC:{value:texturaNuvens()},serra:{value:0},smog:{value:0},nuvens:{value:0},bruma:{value:cena.fog.color}};
+    ruidoSC:{value:texturaNuvens()},serra:{value:0},smog:{value:0},nuvens:{value:0},
+    pesoMG:{value:0},pesoPR:{value:0},pesoRJ:{value:0},pesoSP:{value:0},
+    bruma:{value:cena.fog.color}};
   const material=new T.ShaderMaterial({
     uniforms:u,depthWrite:false,side:T.BackSide,
     vertexShader:`varying vec3 raio;
@@ -39,7 +50,7 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
     fragmentShader:`varying vec3 raio;
     uniform sampler2D dia,tarde,noite,ruidoSC,vale;
     uniform vec3 astro,bruma;
-    uniform float tempo,fase,rumo,nuvens,smog,serra;
+    uniform float tempo,fase,rumo,nuvens,smog,serra,pesoMG,pesoPR,pesoRJ,pesoSP;
     float hash(vec2 p){return fract(sin(dot(p,vec2(43.75,59.14)))*43758.54);}
     void main(){
       vec3 d=normalize(raio);
@@ -60,6 +71,20 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
       c+=luz*(9.*(1.-smoothstep(.036,.039,r))+.004/(.001+r*r))*(1.-.8*max(0.,fase-3.));
       vec2 estrela=vec2(ang,d.y)*145.;
       c+=lua*step(.994,hash(floor(estrela)))*(1.-smoothstep(.01,.18,length(fract(estrela)-.5)));
+      // Nuvens procedurais suaves para MG e RJ (cumulus) e fechadas para PR/SP
+      if(pesoMG+pesoRJ+pesoPR+pesoSP>.001){
+        vec2 q=d.xz/(.22+h)*.046+vec2(tempo*.0009,0.);
+        float n1=texture2D(ruidoSC,q).r*.55+texture2D(ruidoSC,q*2.15).r*.28+texture2D(ruidoSC,q*4.4).r*.17;
+        float cumulus=smoothstep(.46,.76,n1)*smoothstep(.03,.22,h)*(1.-lua);
+        vec3 ceuMG=mix(vec3(.42,.68,.92),vec3(.98,.97,.95),cumulus*.82);
+        vec3 ceuRJ=mix(vec3(.22,.62,.92),vec3(.99,.98,.96),cumulus*.68);
+        vec3 ceuPR=mix(vec3(.46,.53,.57),vec3(.88,.9,.92),smoothstep(.25,.78,n1));
+        vec3 ceuSP=mix(vec3(.38,.42,.47),vec3(.78,.81,.84),smoothstep(.22,.82,n1));
+        c=mix(c,mix(bruma,ceuMG,smoothstep(.02,.25,h)),pesoMG*.72*(1.-lua));
+        c=mix(c,mix(bruma,ceuRJ,smoothstep(.015,.22,h)),pesoRJ*.76*(1.-lua));
+        c=mix(c,mix(bruma,ceuPR,smoothstep(.02,.2,h)),pesoPR*.68*(1.-lua));
+        c=mix(c,mix(bruma,ceuSP,smoothstep(.02,.22,h)),pesoSP*.74*(1.-lua));
+      }
       if(nuvens>.001){
         vec2 vento=vec2(tempo*.0016,0.);
         vec3 mapa=texture2D(dia,p+vento).rgb;
@@ -76,25 +101,49 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
         ceuFechado=mix(ceuFechado,bruma,.32);
         c=mix(c,mix(bruma,ceuFechado,smoothstep(.025,.26-.105*serra,h)),nuvens);
       }
+      // Mares de morros (MG), planalto (PR), montanhas costeiras (RJ) e skyline em paralaxe (SP)
       for(int i=0;i<3;i++){
         float k=float(i),x=ang*(4.+k)+k*11.;
         float pico=.074-.036*k+.038*sin(x)+.026*sin(x*2.41)+.009*sin(x*7.)+.003*sin(x*31.);
-        vec3 montanha=mix(bruma,vec3(.025,.048,.074),.38+k*.24);
-        c=mix(c,montanha,(1.-serra)*(1.-smoothstep(pico,pico+.003,d.y)));
+        float suaveMorro=max(0.,pico+pesoMG*(.018*sin(x*.7)+.01));
+        vec3 corMont=mix(vec3(.025,.048,.074),vec3(.14,.28,.16),pesoMG*.65+pesoPR*.5);
+        corMont=mix(corMont,vec3(.11,.24,.28),pesoRJ*.6);
+        vec3 montanha=mix(bruma,corMont,.38+k*.24);
+        float maskMont=(1.-serra)*(1.-pesoSP*.85)*(1.-smoothstep(suaveMorro,suaveMorro+.004,d.y));
+        c=mix(c,montanha,maskMont);
+      }
+      if(pesoRJ>.001){
+        // Faixa de oceano azul-turquesa no horizonte direito do RJ
+        float ladoDir=smoothstep(.02,.28,d.x);
+        float linhaMar=(1.-smoothstep(-.008,.006,d.y))*smoothstep(-.09,-.01,d.y);
+        vec3 corMar=mix(vec3(.09,.44,.64),vec3(.2,.68,.8),clamp(.5+d.y*12.,0.,1.));
+        c=mix(c,corMar,pesoRJ*ladoDir*linhaMar*.85);
+      }
+      if(pesoSP>.001){
+        // Silhueta distante de arranha-céus em paralaxe para SP
+        for(int i=0;i<2;i++){
+          float k=float(i);
+          float cell=floor(ang*(24.+k*14.)+k*7.3);
+          float topo=.035+.075*hash(vec2(cell,3.7+k))*(1.-k*.35);
+          float barra=step(.18,fract(ang*(24.+k*14.)+k*7.3));
+          float mask=(1.-smoothstep(topo-.002,topo+.002,d.y))*barra*smoothstep(-.06,-.005,d.y);
+          vec3 corTorre=mix(bruma,vec3(.25,.29,.34),.32+k*.26);
+          c=mix(c,corTorre,pesoSP*mask*.88);
+        }
       }
       if(serra>.001){
         vec4 cristas=texture2D(vale,vec2(.5+ang*.36,clamp(.095+d.y*3.28,0.,1.)));
         vec3 valeNebuloso=mix(cristas.rgb,bruma,.18+.6*(1.-smoothstep(.0,.13,d.y)));
         c=mix(c,valeNebuloso,cristas.a*serra*smoothstep(-.04,.038,d.y));
       }
-      c=mix(c,mix(bruma,vec3(1.4,.51,.12),1.-smoothstep(.039,.047,r)),.62*smog);
+      c=mix(c,mix(bruma,vec3(1.4,.51,.12),1.-smoothstep(.039,.047,r)),.38*smog);
       c=mix(c,bruma,.63*max(0.,fase-3.));
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
   });
-  const ceu=new T.Mesh(new T.SphereGeometry(310,48,24),material);
+  const ceu=new T.Mesh(new T.SphereGeometry(430,48,24),material);
   ceu.onBeforeRender=()=>{u.nuvens.value=cena.userData.nuvens||0;};
   ceu.frustumCulled=false;ceu.renderOrder=100;
   cena.add(ceu,sol.target);
@@ -129,6 +178,7 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
     inicio.then(async()=>{
       await carregar(3);estudio.environment=mapas[3]?.texture||null;
       await carregar(0);await carregar(2);pmrem.dispose();
+      if(envProcedural&&mapas[0]){envProcedural.dispose();envProcedural=null;}
     });
   }
   let ganho=1;
@@ -145,21 +195,25 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
     densidade=T.MathUtils.lerp(densidade,tema?.nevoa??cena.fog.density,peso);
     poluicao=T.MathUtils.lerp(poluicao,tema?.uf==='SP'?1:0,peso);
     u.serra.value=T.MathUtils.lerp(u.serra.value,tema?.uf==='SC'?1:0,peso);
+    u.pesoMG.value=T.MathUtils.lerp(u.pesoMG.value,tema?.uf==='MG'?1:0,peso);
+    u.pesoPR.value=T.MathUtils.lerp(u.pesoPR.value,tema?.uf==='PR'?1:0,peso);
+    u.pesoRJ.value=T.MathUtils.lerp(u.pesoRJ.value,tema?.uf==='RJ'?1:0,peso);
+    u.pesoSP.value=T.MathUtils.lerp(u.pesoSP.value,tema?.uf==='SP'?1:0,peso);
     u.smog.value=poluicao;
     cena.fog.density=densidade;
     cena.fog.color.copy(atmosfera);
-    sol.color.lerpColors(a[1],b[1],t).lerp(ambar,poluicao*.85);
+    sol.color.lerpColors(a[1],b[1],t).lerp(ambar,poluicao*.25);
     ambiente.color.lerpColors(a[2],b[2],t);
     recorte.color.lerpColors(a[3],b[3],t);
-    sol.intensity=T.MathUtils.lerp(a[4],b[4],t)*(1-.47*poluicao);
+    sol.intensity=T.MathUtils.lerp(a[4],b[4],t)*(1-.28*poluicao);
     ambiente.intensity=T.MathUtils.lerp(a[5],b[5],t);
-    cena.userData.exposicao=T.MathUtils.lerp(a[6],b[6],t);
+    cena.userData.exposicao=T.MathUtils.clamp(T.MathUtils.lerp(a[6],b[6],t),0.88,1.12);
     const noite=T.MathUtils.smoothstep(fase,2,3);
     const destino=fase<.92?0:fase<2.52?1:2;
     if(imediato)ambienteAtual(destino);
     ganho=T.MathUtils.damp(ganho,destino!==indice&&mapas[destino]?0:1,6,dt);
     if(ganho<.04)ambienteAtual(destino);
-    cena.environmentIntensity=ganho*(indice===0?.48:indice===1?.6:1);
+    cena.environmentIntensity=indice>=0?ganho*(indice===0?.52:indice===1?.62:1):.55;
     ambiente.color.lerp(atmosfera,.26);
     u.tempo.value+=dt;
     const direcao=u.astro.value.set(.46-u.rumo.value,T.MathUtils.lerp(a[7],b[7],t),-1).normalize();
