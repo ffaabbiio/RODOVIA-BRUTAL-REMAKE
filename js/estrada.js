@@ -1,3 +1,4 @@
+import {alcance, cobertura, aplicarDither, suavizarBorda} from './transicao.js';
 import {criarEstados} from './estados.js';
 import {criarCapivara} from './capivara.js';
 import {temaDoNivel} from './config.js';
@@ -117,7 +118,8 @@ function assentarBoost(placa,s,d,x){
 
 function corredor(cena) {
   const passo = passoPista;
-  const linhas = P.trechos*4+1;
+  // Completa o asfalto além dos objetos mais distantes sem alterar P.trechos.
+  const linhas = 48*4+1;
   const perfil = [[-margem,0,margem,0,0xffffff]];
   for (const l of [-1,1]) {
     const a = l*(margem+.18), b = a+l*.14;
@@ -170,6 +172,7 @@ function corredor(cena) {
     new T.MeshStandardMaterial({ vertexColors:true,side:T.DoubleSide,roughness:.42,metalness:.53 }),
     new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,map:grama})
   ]);
+  for(const mat of estrada.material) suavizarBorda(mat);
   estrada.receiveShadow=true;
   estrada.frustumCulled = false;
   cena.add(estrada);
@@ -287,9 +290,22 @@ function criarRampa(alta) {
 
 export function criarEstrada(cena) {
   const piso = corredor(cena);
-  const moldesLaterais=Array.from({length:12},(_,i)=>paisagem(i));
-  const laterais=Array.from({length:P.trechos},(_,i)=>moldesLaterais[i%12].clone());
-  cena.add(...laterais);
+  // Quatro repetições dos doze moldes. Aumentar o alcance não exige
+  // uma chamada de desenho por poste ou por trecho adicional.
+  const laterais=Array.from({length:48},()=>({position:new T.Vector3(),visible:false}));
+  const matriz=new T.Matrix4();
+  const moldesLaterais=Array.from({length:12},(_,i)=>{
+    const base=paisagem(i);
+    return [base,...base.children].map(parte=>{
+      const lote=new T.InstancedMesh(parte.geometry,parte.material,4);
+      lote.entrada=aplicarDither(lote);
+      lote.frustumCulled=false;
+      lote.castShadow=false;
+      lote.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      cena.add(lote);
+      return lote;
+    });
+  });
   const estados=criarEstados(cena,centro,altura),capivara=criarCapivara(cena,posicionar);
   const arredores=criarEntorno(cena,margem);
   const cores = [0xffbf1c,0x2099cf,0xec5353,0xece5cd,0x7243d9,0xf48228,0x46cfb6];
@@ -561,12 +577,37 @@ export function criarEstrada(cena) {
     luzPropria.color.setScalar(1.25+noite*3);
     luzCarro.color.setScalar(1+noite*4.5);
     piso(s,uf);
-    for (let i=0;i<laterais.length;i++) {
-      const d=(i*P.trecho-s%(P.trechos*P.trecho)+P.trechos*P.trecho+12)%(P.trechos*P.trecho)-12;
-      laterais[i].position.set(centro(s,d),altura(s,d),-d);
-      laterais[i].visible=(!!moto||d>35)&&d<[110,155,205,260][qualidade];
-      laterais[i].castShadow=d<34;
-      laterais[i].children[1].visible=!moto||uf==='RJ';
+    const limiteLat=alcance();
+    cena.userData.curvas=curvas;
+    // Preserva o alcance original do pós-processamento, independente do cenário.
+    cena.userData.alcancePop=[135,180,230,280][qualidade];
+    for(const partes of moldesLaterais){
+      partes[0].castShadow=false;
+      partes[1].material.color.copy(luzPropria.color);
+      for(const lote of partes) lote.count=0;
+    }
+    const ciclo=laterais.length*P.trecho;
+    for(let i=0;i<laterais.length;i++) {
+      const d=(i*P.trecho-s%ciclo+ciclo+P.trecho)%ciclo-P.trecho;
+      const trecho=laterais[i];
+      trecho.position.set(centro(s,d),altura(s,d),-d);
+      trecho.visible=(!!moto||d>35)&&d<limiteLat;
+      if(!trecho.visible)continue;
+      const entrada=cobertura(d);
+      matriz.makeTranslation(trecho.position.x,trecho.position.y,-d);
+      const partes=moldesLaterais[i%12];
+      if(d<34)partes[0].castShadow=true;
+      for(const lote of partes){
+        lote.entrada.setX(lote.count,entrada);
+        lote.setMatrixAt(lote.count++,matriz);
+      }
+    }
+    for(const partes of moldesLaterais){
+      for(const lote of partes){
+        lote.visible=lote.count>0 && (lote!==partes[2]||!moto||uf==='RJ');
+        if(!lote.visible)continue;
+        lote.instanceMatrix.needsUpdate=lote.entrada.needsUpdate=true;
+      }
     }
     arredores(s,laterais,noite,!moto,uf);
     estados(uf,s,dt,laterais,noite);

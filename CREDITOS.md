@@ -16,6 +16,7 @@ Os arquivos abaixo são distribuídos localmente sob [CC0 1.0](https://creativec
 ## Bibliotecas e conteúdo original
 
 - [Beetle/Fusca (Version 1)](https://sketchfab.com/3d-models/beetlefusca-version-1-cb6e82e73386448fb3b4e2dd25255a5e), de [soujagah](https://sketchfab.com/soujagah), sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Distribuição por [AiZity](https://aizity.com). Modelo centralizado, apoiado no solo, renomeado, convertido e simplificado para dois níveis de detalhe no jogo.
+- [Statue Of Liberty](https://sketchfab.com/3d-models/statue-of-liberty-84094e8d5e724b5c882cf576ca12e44e), de [Gravity Jack](https://sketchfab.com/gravityjack), sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modelo posicionado e escalonado sobre o pedestal arquitetônico de Santa Catarina.
 
 - [Three.js r170 e exemplos](https://github.com/mrdoob/three.js/blob/r170/LICENSE) sob MIT. Inclui RGBELoader, GLTFLoader, SkeletonUtils, BufferGeometryUtils, CSM, SMAAPass, FXAAShader e Pass.
 - [Draco](https://github.com/google/draco/blob/main/LICENSE) sob Apache 2.0 e [cannon-es](https://github.com/pmndrs/cannon-es/blob/master/LICENSE) sob MIT. As dependências externas são carregadas por CDN.

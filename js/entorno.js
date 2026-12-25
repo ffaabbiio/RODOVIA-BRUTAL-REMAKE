@@ -1,3 +1,4 @@
+import {alcance, cobertura, aplicarDither} from './transicao.js';
 import * as T from 'three';
 import { nivel } from './qualidade.js';
 import { obterFachadaSP } from './texturasCenario.js';
@@ -28,6 +29,7 @@ export function criarEntorno(cena, margem) {
     const mesh = new T.InstancedMesh(g, m, n);
     mesh.frustumCulled = false;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.entrada = aplicarDither(mesh);
     cena.add(mesh);
     return mesh;
   }
@@ -71,7 +73,7 @@ export function criarEntorno(cena, margem) {
   const arbustos = vegetacao('arbusto');
   const mato = lote(capim(), new T.MeshLambertMaterial({
     vertexColors: true, side: T.DoubleSide
-  }), 400);
+  }), 432);
   const halos = lote(new T.PlaneGeometry(4, 4), new T.ShaderMaterial({
     uniforms: { escuro },
     transparent: true,
@@ -88,10 +90,13 @@ export function criarEntorno(cena, margem) {
   const todos = [predios, torres, arvores, bosque, arbustos, mato, halos, balizas];
   const coresTorre = [0xcfd2cc, 0xa8b2ba, 0x7ca2bc, 0x8fb0c4];
   const coresTorreNY = [0x9aa8b8, 0xb2bcc6, 0x7c93a8, 0xc7c2ba];
+  let entradaEntorno = 1;
   const o = new T.Object3D(), corAux = new T.Color();
   function colocar(l, x, y, z, w, h, d, a = 0, cor = null) {
     if (l.count >= l.instanceMatrix.count) return;
     const idx = l.count++;
+    const perto = l === mato || l === arbustos;
+    l.entrada.setX(idx, perto ? 1 - T.MathUtils.smoothstep(-z, 70, 112) : entradaEntorno);
     o.position.set(x, y, z);
     o.rotation.set(0, a, 0);
     o.scale.set(w, h, d);
@@ -103,10 +108,11 @@ export function criarEntorno(cena, margem) {
   return (s, trechos, noite, abertura, uf) => {
     escuro.value = uf === 'NY' ? Math.max(noite, 0.35) : noite;
     for (const m of todos) m.count = 0;
-    const alcanceZ = -[175, 225, 270, 310][nivel];
+    const alcanceZ = -alcance();
     for (let i = 0; i < trechos.length; i++) {
       const { x, y, z } = trechos[i].position;
       if (z > 12 || z < alcanceZ) continue;
+      entradaEntorno = cobertura(-z);
       const trecho = Math.round((s - z) / 12);
       for (const l of [-1, 1]) {
         const r = Math.abs(Math.sin(trecho * 127.1 + l * 67.3));
@@ -158,12 +164,12 @@ export function criarEntorno(cena, margem) {
             colocar(r2 > .6 ? arvores : bosque, x+l*dist,
               y+alturaSolo(uf,trecho*12,l,dist)-.22, z, w,h,w, -l*(.21+.39*r), tomFolha(trecho+l));
           }
-          if (z > -84 && r > .22) {
+          if (z > -118 && r > .22) {
             const h = 1.4 + 1.5*r2;
             colocar(arbustos, x+l*(margem+2.7+r), y-.19, z, h*1.6,h,h, -l*.47, tomFolha(trecho-l));
           }
         }
-        if (z > -84 && (pasto || uf === 'SP' || uf === 'PR')) {
+        if (z > -118 && (pasto || uf === 'SP' || uf === 'PR')) {
           for (let j = 0; j < 6 + 4*nivel; j++) {
             const v = Math.sin(j*61 + trecho*37 + l*13);
             const w = .78 + .32*r2;
@@ -173,10 +179,11 @@ export function criarEntorno(cena, margem) {
         }
       }
     }
+    entradaEntorno = 1;
     for (const m of todos) {
       m.visible = m.count > 0;
       if (m.visible) {
-        m.instanceMatrix.needsUpdate = true;
+        m.instanceMatrix.needsUpdate = m.entrada.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
       }
     }

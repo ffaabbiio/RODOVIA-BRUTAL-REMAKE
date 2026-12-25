@@ -63,7 +63,7 @@ function rodas(f,r,tipo){
   }
 }
 
-export function criarCarro(cor,i,luzes){
+export function criarCarro(cor,i,luzes,estacionado=false){
   const tipo=i%4,p=perfis[tipo],gt=tipo===0,cross=tipo===2;
   const {altura:h,cintura:b,frente:a,teto:t,vidro:v}=p;
   const lata=formas(),janela=formas(),f=formas(),led=formas();
@@ -84,6 +84,23 @@ export function criarCarro(cor,i,luzes){
   const teto=tipo===3||cross?grafite:cor;
   casca(lata,teto,[[a-.105,.69,h-.096,h-.063],[a,.717,h-.069,h-.008],
     [.03,.726,h-.041,h+.017],[t,.718,h-.071,h-.008],[t+.134,.69,h-.106,h-.069]]);
+  // Mantém o perfil da frota, sem luzes dinâmicas nem interior no estacionamento.
+  if(estacionado){
+    for(const s of [-1,1]){
+      for(const z of [-1.32,1.31]){
+        lata.tubo(preto,[s*.75,p.aro,z],[s*1.01,p.aro,z],p.aro,p.aro,12);
+        lata.tubo(liga,[s*1.01,p.aro,z],[s*1.025,p.aro,z],.195,.195,10);
+      }
+      lata.caixa(0xe12221,s*.62,b-.12,2.056,.42,.13,.065);
+      lata.caixa(0xeaf4ff,s*.62,b-.22,-2.045,.42,.11,.075);
+      lata.caixa(grafite,s*.81,b+.21,.23,.04,.48,.09);
+      lata.caixa(cor,s*.969,b+.08,-.61,.22,.12,.16);
+    }
+    lata.caixa(0xeeeeee,0,.46,2.072,.47,.14,.025);
+    lata.caixa(grafite,0,.42,-2.075,.98,.18,.032);
+    return mergeGeometries([lata.malha().geometry,janela.malha().geometry]);
+  }
+
   rodas(f,p.aro,tipo);
   f.caixa(preto,0,.2,0,1.68,.114,3.99);
   f.caixa(grafite,0,.272,2.025,1.66,.188,.153);

@@ -25,6 +25,7 @@ export function pipeline(r){
     passo:{value:px},inv:{value:new T.Matrix4()},prev:{value:new T.Matrix4()},
     proj:{value:vp},olho:{value:new T.Vector3()},delta:{value:0},foco:{value:0},
     astro:{value:new T.Vector3()},bruma:{value:new T.Color()},neblina:{value:0},agua:{value:0},
+    metrosPista:{value:0},curvasPista:{value:1},alcanceLateral:{value:205},
     modo:{value:0},rapidez:{value:0},valido:{value:false},longe:{value:365}
   };
   const halo=tela(u,`varying vec2 p;uniform sampler2D mapa;uniform vec2 passo;
@@ -43,7 +44,7 @@ export function pipeline(r){
     uniform mat4 inv,prev,proj;
     uniform vec3 olho;
     uniform vec3 astro,bruma;
-    uniform float neblina;
+    uniform float neblina,metrosPista,curvasPista,alcanceLateral;
     uniform float rapidez,foco,delta,longe,agua;
     uniform int modo;
     uniform bool valido;
@@ -54,7 +55,7 @@ export function pipeline(r){
       float z=texture2D(zbuf,p).x,d=profundidade(p);
       vec4 w=inv*vec4(p*2.-1.,z*2.-1.,1.);
       vec3 pos=w.xyz/w.w;
-      vec4 passado=prev*vec4(pos-vec3(0.,0.,d<260.?delta:0.),1.);
+      vec4 passado=prev*vec4(pos-vec3(0.,0.,d<570.?delta:0.),1.);
       vec2 v=p-(passado.xy/passado.w*.5+.5);
       vec3 obj=texture2D(vel,p).xyz;
       bool movel=modo>=2&&abs(obj.z-d)<.035*d&&obj.z>.1;
@@ -100,9 +101,20 @@ export function pipeline(r){
           }
         }
       }
-      if(foco==0.&&d<225.){
-        float nevoa=smoothstep(21.,154.,d)*exp(-max(0.,pos.y)*.14);
-        c=mix(c,bruma,neblina*nevoa*.17*(1.-smoothstep(155.,225.,d)));
+      if(foco==0.&&d<360.){
+        float distZ=max(0.,-pos.z);
+        float a1=metrosPista/83.-.85,a2=metrosPista/51.+2.9;
+        float ond1=15.*(sin(a1+distZ/83.)-sin(a1)-distZ/83.*cos(a1));
+        float ond2=6.*(sin(a2+distZ/51.)-sin(a2)-distZ/51.*cos(a2));
+        float eixoX=curvasPista*(ond1+ond2);
+        float foraPista=abs(pos.x-eixoX);
+        float pesoLat=.34*smoothstep(9.2,12.6,foraPista)+.66*smoothstep(12.6,30.,foraPista);
+        float nevoaLat=smoothstep(alcanceLateral*.34,alcanceLateral*.98,d)*exp(-max(0.,pos.y-4.5)*.018);
+        float nevoaPista=neblina*smoothstep(21.,154.,d)*exp(-max(0.,pos.y)*.14)*.19*(1.-smoothstep(160.,235.,d))
+          +.045*smoothstep(195.,315.,d);
+        float fatorFog=clamp(max(pesoLat*nevoaLat*.86,nevoaPista),0.,.90);
+        // Evita a mudança brusca de contraste no antigo corte a 360 m.
+        c=mix(c,bruma,fatorFog*(1.-smoothstep(270.,360.,d)));
       }
       if(modo==3&&valido){
         vec2 uv=p-v;
@@ -121,9 +133,17 @@ export function pipeline(r){
       gl_FragColor=vec4(c,d);
     }`);
   const saida=tela(u,`
-    varying vec2 p;uniform sampler2D finalTex,luz;uniform vec2 passo;uniform int modo;
+    varying vec2 p;uniform sampler2D finalTex,luz,zbuf;uniform vec2 passo;uniform int modo;
+    uniform vec3 bruma;uniform float longe,foco;
     void main(){
       vec3 c=texture2D(finalTex,p).rgb;
+      if(modo==0&&foco==0.){
+        float d0=.1*longe/(longe-texture2D(zbuf,p).x*(longe-.1));
+        if(d0<360.){
+          float lat0=smoothstep(.15,.48,abs(p.x-.5))*smoothstep(65.,142.,d0)*.68;
+          c=mix(c,bruma,lat0*(1.-smoothstep(270.,360.,d0)));
+        }
+      }
       vec3 viz=(texture2D(finalTex,p+vec2(passo.x,0.)).rgb+texture2D(finalTex,p-vec2(passo.x,0.)).rgb+
         texture2D(finalTex,p+vec2(0.,passo.y)).rgb+texture2D(finalTex,p-vec2(0.,passo.y)).rgb)*.25;
       c=max(vec3(0.),c+clamp((c-viz)*.18,-.025,.025));
@@ -168,6 +188,9 @@ export function pipeline(r){
     vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
     u.inv.value.copy(vp).invert();
     u.neblina.value=mundo.userData.neblina||0;
+    u.metrosPista.value=metros;
+    u.curvasPista.value=mundo.userData.curvas??1;
+    u.alcanceLateral.value=mundo.userData.alcancePop??205;
     if(mundo.fog)u.bruma.value.copy(mundo.fog.color);
     u.agua.value=mundo.userData.agua||0;
     const sol=mundo.userData.astro,astro=u.astro.value;

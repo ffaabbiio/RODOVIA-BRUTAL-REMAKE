@@ -688,3 +688,87 @@ export function criarTexturaPlaca(linhas, corFundo = '#ffd12a', corTexto = '#1b1
   cachePlaca.set(chave, tex);
   return tex;
 }
+
+export function obterPedestalHavan(rx = 1, ry = 1) {
+  return criarConjuntoPBR('pedestalHavan', (cor, rough, bump, s) => {
+    const rnd = prng(1414);
+    cor.fillStyle = '#a87548'; cor.fillRect(0, 0, s, s);
+    rough.fillStyle = 'rgb(218,218,218)'; rough.fillRect(0, 0, s, s);
+    bump.fillStyle = 'rgb(132,132,132)'; bump.fillRect(0, 0, s, s);
+    const rows = 16, cols = 8, rh = s / rows, cw = s / cols;
+    for (let r = 0; r < rows; r++) {
+      const off = (r % 2) * (cw * 0.5);
+      for (let c = -1; c <= cols; c++) {
+        const x = c * cw + off, y = r * rh;
+        const d = (rnd() - 0.5) * 26;
+        const cr = Math.min(255, Math.max(95, 178 + d));
+        const cg = Math.min(255, Math.max(60, 124 + d * 0.72));
+        const cb = Math.min(255, Math.max(35, 76 + d * 0.48));
+        cor.fillStyle = `rgb(${cr|0},${cg|0},${cb|0})`;
+        cor.fillRect(x + 2, y + 2, cw - 4, rh - 4);
+        // Chanfro iluminado no topo do bloco rusticado
+        cor.fillStyle = 'rgba(245,212,175,0.28)';
+        cor.fillRect(x + 2, y + 2, cw - 4, 3);
+        cor.fillStyle = 'rgba(58,35,18,0.52)';
+        cor.fillRect(x, y + rh - 3, cw, 3);
+        cor.fillRect(x, y, 3, rh);
+        cinza(bump, x + 2, y + 2, cw - 4, rh - 4, 185 + (rnd() - 0.5) * 26);
+        cinza(bump, x, y + rh - 3, cw, 3, 42);
+        cinza(bump, x, y, 3, rh, 48);
+        cinza(rough, x + 2, y + 2, cw - 4, rh - 4, 204 + rnd() * 34);
+      }
+    }
+  }, rx, ry);
+}
+
+export function criarTexturaHavan() {
+  const chave = 'frontao:havan';
+  if (cachePlaca.has(chave)) return cachePlaca.get(chave);
+  const c = criarCanvas(512, 256);
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 512, 256);
+
+  const azul = '#152b52';
+  const sombra = 'rgba(10,18,34,0.34)';
+
+  // Emblema oval superior (H)
+  g.save();
+  g.translate(256, 64);
+  g.fillStyle = sombra;
+  g.beginPath(); g.ellipse(3, 4, 54, 42, 0, 0, Math.PI * 2); g.fill();
+  g.lineWidth = 10;
+  g.strokeStyle = azul;
+  g.fillStyle = 'rgba(246,245,240,0.96)';
+  g.beginPath(); g.ellipse(0, 0, 52, 40, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.lineWidth = 3;
+  g.strokeStyle = '#cfd8e6';
+  g.beginPath(); g.ellipse(0, 0, 43, 31, 0, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = azul;
+  g.font = '900 54px Georgia, "Times New Roman", serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('H', 0, 3);
+  g.restore();
+
+  // Letreiro HAVAN em serif neoclássica com leve relevo
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '900 94px Georgia, "Times New Roman", serif';
+  g.fillStyle = sombra;
+  g.fillText('HAVAN', 260, 168);
+  g.fillStyle = azul;
+  g.fillText('HAVAN', 256, 164);
+  g.lineWidth = 2;
+  g.strokeStyle = 'rgba(220,230,245,0.45)';
+  g.strokeText('HAVAN', 256, 164);
+
+  // Friso reto inferior sob o nome
+  g.fillStyle = sombra;
+  g.fillRect(88, 220, 342, 12);
+  g.fillStyle = azul;
+  g.fillRect(85, 217, 342, 12);
+
+  const tex = configurarTextura(c, true, 1, 1, T.ClampToEdgeWrapping);
+  cachePlaca.set(chave, tex);
+  return tex;
+}

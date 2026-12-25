@@ -22,7 +22,7 @@ import { criarClima } from './ceu.js';
 const porId = id => document.getElementById(id);
 const tela = porId('jogo');
 const cena = new T.Scene();
-const camera = new T.PerspectiveCamera(49,1,.1,480);
+const camera = new T.PerspectiveCamera(49,1,.1,800);
 const render = new T.WebGLRenderer({ canvas:tela, antialias:false, alpha:false, powerPreference:'high-performance' });
 cena.fog = new T.FogExp2(0xf29295,.0098);
 const sol = new T.DirectionalLight(0xffd396,2.27);

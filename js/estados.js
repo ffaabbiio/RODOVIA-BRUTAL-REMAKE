@@ -1,6 +1,11 @@
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {alcance, cobertura, aplicarDither, prepararGrupo, suavizarBorda} from './transicao.js';
+import {criarHorizonte} from './horizonte.js';
 import {instalarMD500} from './md500.js';
-import { criarSerra, folhagem, tomFolha } from './serraSC.js';
+import { criarCarro } from "./carros.js";
+import { primeiraHavan, intervaloHavan, criarSerra, folhagem, tomFolha } from './serraSC.js';
 import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { formas } from './formas.js';
 import { nivel } from './qualidade.js';
 import {
@@ -17,9 +22,11 @@ import {
   obterVidroJardim,
   obterNeve,
   obterTijoloNY,
+  obterPedestalHavan,
   obterSpriteVegetacao,
   criarTexturaPortico,
-  criarTexturaPlaca
+  criarTexturaPlaca,
+  criarTexturaHavan
 } from './texturasCenario.js';
 
 const { smoothstep } = T.MathUtils;
@@ -51,6 +58,31 @@ function placaSimples(textura, w, h) {
       metalness: 0.12
     })
   );
+}
+
+// Colunas, frisos e vigas estáticos compartilham uma chamada por material.
+// Agrupa só os filhos diretos, mantendo a estátua e suas transformações intactas.
+function unirPartes(raiz) {
+  const grupos = new Map();
+  for (const parte of raiz.children) {
+    if (!parte.isMesh || parte.children.length || Array.isArray(parte.material)) continue;
+    const mat = parte.material;
+    if (!grupos.has(mat)) grupos.set(mat, []);
+    grupos.get(mat).push(parte);
+  }
+  for (const [mat, partes] of grupos) {
+    if (partes.length < 2) continue;
+    const geometrias = partes.map(p => {
+      p.updateMatrix();
+      const g = p.geometry.index ? p.geometry.toNonIndexed() : p.geometry.clone();
+      return g.applyMatrix4(p.matrix);
+    });
+    const lote = new T.Mesh(mergeGeometries(geometrias), mat);
+    lote.receiveShadow = partes[0].receiveShadow;
+    lote.castShadow = partes[0].castShadow;
+    raiz.remove(...partes);
+    raiz.add(lote);
+  }
 }
 
 // Estrutura metálica de pórtico rodoviário reaproveitada por estado
@@ -88,127 +120,291 @@ function criarPortico(textura, corFundo) {
   );
   placa.position.set(0, 7.4, 0.2);
   g.add(placa);
+  unirPartes(g);
   g.visible = false;
   return g;
 }
 
-// Fachada neoclássica PBR para SC (SEM marca comercial ou texto "HAVAN")
-function palacioSC(matReboco, matConcreto, matRocha) {
+// Fachada neoclássica da loja Havan + pedestal rusticado + Estatua.glb para SC (fiel a SC.jpeg e SC Havan.jpg)
+function palacioSC(matReboco, matConcreto) {
   const g = new T.Group();
+  const rebocoMapa = obterReboco(3, 1);
   const marfim = new T.MeshStandardMaterial({
-    map: obterReboco(2, 1).map,
-    roughnessMap: obterReboco(2, 1).roughnessMap,
-    bumpMap: obterReboco(2, 1).bumpMap,
-    bumpScale: 0.14,
-    color: 0xf4f2e8,
+    map: rebocoMapa.map,
+    roughnessMap: rebocoMapa.roughnessMap,
+    bumpMap: rebocoMapa.bumpMap,
+    bumpScale: 0.11,
+    color: 0xf7f6f2,
+    roughness: 0.72
+  });
+  const marfimSombra = new T.MeshStandardMaterial({
+    map: rebocoMapa.map,
+    roughnessMap: rebocoMapa.roughnessMap,
+    color: 0xe6e4dd,
     roughness: 0.78
   });
   const vidroEscuro = new T.MeshPhysicalMaterial({
-    color: 0x203242,
-    metalness: 0.35,
-    roughness: 0.18,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.18
+    color: 0x426077,
+    metalness: 0.38,
+    roughness: 0.14,
+    clearcoat: 0.82,
+    clearcoatRoughness: 0.14
   });
-  const cobre = new T.MeshStandardMaterial({
-    color: 0x4b9b8b,
-    metalness: 0.48,
-    roughness: 0.46
-  });
-  const cobreClaro = new T.MeshStandardMaterial({
-    color: 0x6ec0ae,
+  const caixilhoMat = new T.MeshStandardMaterial({
+    color: 0xb9c4ce,
     metalness: 0.45,
     roughness: 0.42
   });
+  const telhadoMat = new T.MeshStandardMaterial({
+    color: 0x565c64,
+    roughness: 0.84,
+    metalness: 0.12
+  });
+  const pedestalMat = pbr(obterPedestalHavan(2, 2), { roughness: 0.86, bumpScale: 0.22 });
+  const pedestalEscuro = pbr(obterPedestalHavan(1, 1), { color: 0xd8c3ab, roughness: 0.88, bumpScale: 0.18 });
 
-  // Base de estacionamento/calçada
-  const base = new T.Mesh(new T.BoxGeometry(39, 2.5, 20), matConcreto);
-  base.position.set(0, -1.25, 1);
+  // Base de calçada e pátio frontal
+  const base = new T.Mesh(new T.BoxGeometry(44, 2.5, 31), matConcreto);
+  base.position.set(0, -1.25, 2.0);
   g.add(base);
-  // Corpo principal
-  const corpo = new T.Mesh(new T.BoxGeometry(38, 9.6, 12), marfim);
-  corpo.position.set(0, 4.65, -6);
-  g.add(corpo);
-  // Vitrine escura refletiva
-  const vitrine = new T.Mesh(new T.BoxGeometry(36, 5.2, 0.25), vidroEscuro);
-  vitrine.position.set(0, 2.6, 0.08);
-  g.add(vitrine);
 
-  // Colunas neoclássicas
-  const colGeo = new T.CylinderGeometry(0.32, 0.39, 8.7, 12);
-  const capGeo = new T.BoxGeometry(1.05, 0.34, 1.05);
-  for (let j = -6; j <= 6; j++) {
-    if (!j) continue;
-    const x = 3 * j;
-    const z = Math.abs(j) <= 3 ? 3.2 : 1.0;
-    const col = new T.Mesh(colGeo, marfim);
-    col.position.set(x, 4.35, z);
-    const b1 = new T.Mesh(capGeo, marfim); b1.position.set(x, 0.32, z);
-    const b2 = new T.Mesh(capGeo, marfim); b2.position.set(x, 8.36, z);
+  // Corpo principal recuado com frisos horizontais neoclássicos
+  const corpo = new T.Mesh(new T.BoxGeometry(41.6, 9.2, 13.5), marfim);
+  corpo.position.set(0, 4.6, -6.2);
+  g.add(corpo);
+
+  // Telhado de duas águas escuro contido estritamente atrás da platibanda (x ∈ [-19.4, 19.4], z ∈ [-12.3, -0.3])
+  for (const [tz, inc] of [[-3.35, 0.34], [-9.15, -0.34]]) {
+    const aba = new T.Mesh(new T.BoxGeometry(38.8, 0.26, 6.3), telhadoMat);
+    aba.position.set(0, 10.65, tz);
+    aba.rotation.x = inc;
+    g.add(aba);
+  }
+
+  // Grandes vitrines escuras espelhadas com montantes metálicos e luzes internas sutis
+  const vitrine = new T.Mesh(new T.BoxGeometry(39.4, 5.8, 0.24), vidroEscuro);
+  vitrine.position.set(0, 2.95, 0.45);
+  g.add(vitrine);
+  const caixilhos = formas();
+  for (let x = -19.2; x <= 19.2; x += 3.2) {
+    caixilhos.caixa(0x252d36, x, 2.95, 0.66, 0.14, 5.85, 0.12);
+  }
+  for (const y of [0.12, 3.85, 5.82]) {
+    caixilhos.caixa(0x252d36, 0, y, 0.6, 39.5, 0.14, 0.12);
+  }
+  // Portal central de entrada automática
+  caixilhos.caixa(0x1b222a, 0, 2.1, 0.68, 5.2, 4.2, 0.18);
+  // Marquise, portas duplas e almofadas em relevo acima das vitrines.
+  const relevos = formas();
+  for (const x of [-17,-13.6,-10.2,-6.8,-3.4,0,3.4,6.8,10.2,13.6,17]) {
+    relevos.caixa(0xb7b4a9,x,7.2,.59,3.24,2.14,.15);
+    relevos.caixa(0xf8f5ed,x,7.2,.69,3.02,1.91,.13);
+    caixilhos.caixa(0xffffff,x,2.9,.61,.052,5.5,.11);
+  }
+  for(const x of [-1.24,1.24]){
+    relevos.caixa(0x26465c,x,1.83,.81,2.35,3.48,.08);
+    relevos.caixa(0xecebea,x,1.55,.88,2.35,.085,.04);
+  }
+  relevos.caixa(0x153e73,0,3.99,1.85,7.1,.36,2.5);
+  relevos.caixa(0xf4f4ed,0,4.2,1.85,7.25,.12,2.58);
+  for(const y of [5.96,8.36]) relevos.caixa(0xfaf8ef,0,y,.68,41.8,.17,.54);
+  for(let j=-18;j<=18;j++) relevos.caixa(0xf7f3ea,j*.43,9.52,4.47,.23,.25,.22);
+  g.add(relevos.malha(new T.MeshStandardMaterial({vertexColors:true,roughness:.76})));
+  g.add(caixilhos.malha(caixilhoMat));
+
+  const luzInterna = formas();
+  for (let x = -16; x <= 16; x += 4) {
+    luzInterna.caixa(0xffe6aa, x, 4.95, 0.586, 2.1, 0.055, 0.08);
+  }
+  g.add(luzInterna.malha(new T.MeshBasicMaterial({ vertexColors: true })));
+
+  // Colunata: pórtico central avançado com 4 colunas grossas + alas laterais com 4 colunas cada
+  const colCentroGeo = new T.CylinderGeometry(0.46, 0.54, 8.35, 16);
+  const colAlaGeo = new T.CylinderGeometry(0.38, 0.44, 8.35, 14);
+  const baseCentroGeo = new T.BoxGeometry(1.32, 0.42, 1.32);
+  const capCentroGeo = new T.BoxGeometry(1.36, 0.38, 1.36);
+  const baseAlaGeo = new T.BoxGeometry(1.08, 0.38, 1.08);
+  const capAlaGeo = new T.BoxGeometry(1.12, 0.34, 1.12);
+
+  for (const x of [-6.3, -2.1, 2.1, 6.3]) {
+    const z = 3.55;
+    const col = new T.Mesh(colCentroGeo, marfim);
+    col.position.set(x, 4.38, z);
+    const b1 = new T.Mesh(baseCentroGeo, marfimSombra); b1.position.set(x, 0.21, z);
+    const b2 = new T.Mesh(capCentroGeo, marfim); b2.position.set(x, 8.58, z);
     g.add(col, b1, b2);
   }
-  // Cornijas e frontão triangular limpo (sem texto de marca)
-  const cornija = new T.Mesh(new T.BoxGeometry(39.4, 0.85, 2.4), marfim);
-  cornija.position.set(0, 9.2, 0.9);
-  g.add(cornija);
-  const frontaoShape = new T.Shape();
-  frontaoShape.moveTo(-10.5, 9.5);
-  frontaoShape.lineTo(0, 14.1);
-  frontaoShape.lineTo(10.5, 9.5);
-  const frontao = new T.Mesh(new T.ExtrudeGeometry(frontaoShape, { depth: 1.0, bevelEnabled: false }), marfim);
-  frontao.position.set(0, 0, 3.2);
-  g.add(frontao);
-  // Medalhão arquitetônico neutro no frontão
-  const medalhao = new T.Mesh(new T.TorusGeometry(1.25, 0.16, 8, 20), matConcreto);
-  medalhao.position.set(0, 11.4, 4.25);
-  g.add(medalhao);
+  for (const lado of [-1, 1]) {
+    for (const ax of [10.2, 13.6, 17.0, 20.2]) {
+      const x = lado * ax, z = 1.35;
+      const col = new T.Mesh(colAlaGeo, marfim);
+      col.position.set(x, 4.35, z);
+      const b1 = new T.Mesh(baseAlaGeo, marfimSombra); b1.position.set(x, 0.19, z);
+      const b2 = new T.Mesh(capAlaGeo, marfim); b2.position.set(x, 8.55, z);
+      g.add(col, b1, b2);
+    }
+  }
 
-  // Mastro e Bandeira do Brasil
-  const mastro = new T.Mesh(new T.CylinderGeometry(0.06, 0.08, 4.4, 8), matConcreto);
-  mastro.position.set(0, 16.0, 3.7);
+  // Entablamento escalonado das alas laterais + pórtico central projetado
+  const entabAla = new T.Mesh(new T.BoxGeometry(42.4, 0.92, 2.6), marfim);
+  entabAla.position.set(0, 9.16, 0.65);
+  const cornijaAla = new T.Mesh(new T.BoxGeometry(43.0, 0.34, 3.0), marfim);
+  cornijaAla.position.set(0, 9.78, 0.78);
+  const entabCentro = new T.Mesh(new T.BoxGeometry(15.6, 0.96, 3.8), marfim);
+  entabCentro.position.set(0, 9.18, 2.55);
+  const cornijaCentro = new T.Mesh(new T.BoxGeometry(16.6, 0.38, 4.2), marfim);
+  cornijaCentro.position.set(0, 9.82, 2.72);
+  g.add(entabAla, cornijaAla, entabCentro, cornijaCentro);
+
+  // Frontão triangular clássico com moldura inclinada em relevo e letreiro (H) HAVAN
+  const frontaoShape = new T.Shape();
+  frontaoShape.moveTo(-8.3, 9.95);
+  frontaoShape.lineTo(0, 14.45);
+  frontaoShape.lineTo(8.3, 9.95);
+  const frontao = new T.Mesh(new T.ExtrudeGeometry(frontaoShape, { depth: 1.15, bevelEnabled: false }), marfim);
+  frontao.position.set(0, 0, 3.22);
+  g.add(frontao);
+
+  const angFrontao = Math.atan2(4.5, 8.3);
+  const compRampa = Math.hypot(8.55, 4.62);
+  for (const s of [-1, 1]) {
+    const moldura = new T.Mesh(new T.BoxGeometry(compRampa, 0.42, 1.48), marfim);
+    moldura.position.set(s * 4.18, 12.28, 3.92);
+    moldura.rotation.z = -s * angFrontao;
+    g.add(moldura);
+  }
+
+  const placaHavan = new T.Mesh(
+    new T.PlaneGeometry(8.8, 4.1),
+    new T.MeshStandardMaterial({
+      map: criarTexturaHavan(),
+      transparent: true,
+      alphaTest: 0.16,
+      roughness: 0.38,
+      metalness: 0.15
+    })
+  );
+  placaHavan.position.set(0, 11.72, 4.42);
+  g.add(placaHavan);
+
+  // Bandeirolas promocionais azuis na calçada da fachada
+  const bandeirolas = formas();
+  for (const bx of [-17.5, -11.2, 11.2, 17.5]) {
+    bandeirolas.tubo(0xcfd5dc, [bx, 0, 4.1], [bx, 3.6, 4.1], 0.04, 0.03, 6);
+    bandeirolas.caixa(0x184f91, bx + 0.28, 2.2, 4.1, 0.56, 2.4, 0.05);
+  }
+  g.add(bandeirolas.malha(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })));
+
+  // Mastro branco e Bandeira do Brasil acima do vértice do frontão
+  const mastro = new T.Mesh(new T.CylinderGeometry(0.055, 0.08, 4.9, 8), marfim);
+  mastro.position.set(0, 16.8, 3.75);
   const band = new T.Mesh(new T.BoxGeometry(3.0, 1.85, 0.06), new T.MeshStandardMaterial({ color: 0x11833f, roughness: 0.7 }));
-  band.position.set(1.5, 17.0, 3.7);
+  band.position.set(1.5, 18.2, 3.75);
   const losango = new T.Mesh(new T.BoxGeometry(1.18, 1.18, 0.08), new T.MeshStandardMaterial({ color: 0xffcd16, roughness: 0.65 }));
-  losango.position.set(1.5, 17.0, 3.7);
+  losango.position.set(1.5, 18.2, 3.75);
   losango.rotation.z = Math.PI / 4;
   const globo = new T.Mesh(new T.SphereGeometry(0.42, 12, 10), new T.MeshStandardMaterial({ color: 0x173881, roughness: 0.5 }));
-  globo.position.set(1.5, 17.0, 3.75);
+  globo.position.set(1.5, 18.2, 3.8);
   globo.scale.z = 0.2;
   g.add(mastro, band, losango, globo);
 
-  // Estátua de cobre patinado sobre pedestal de pedra
-  const ex = -13, ez = 6.4;
-  for (const [y, w, h] of [[0.5, 5.4, 1.0], [2.4, 4.5, 3.0], [4.0, 5.0, 0.44], [5.1, 4.0, 1.8], [6.15, 4.5, 0.36], [6.75, 3.9, 0.9], [7.28, 4.35, 0.26]]) {
-    const p = new T.Mesh(new T.BoxGeometry(w, h, w), matRocha);
-    p.position.set(ex, y, ez);
-    g.add(p);
+  // Pedestal escalonado em alvenaria ocre/terracota (fiel a SC Havan.jpg)
+  const ex = -15.2, ez = 7.4;
+  for (const [y, w, h, mat] of [
+    [0.35, 6.4, 0.7, pedestalEscuro],
+    [1.05, 5.7, 0.7, pedestalMat],
+    [1.62, 5.2, 0.44, pedestalEscuro],
+    [3.22, 4.4, 2.76, pedestalMat],
+    [4.78, 4.95, 0.36, pedestalEscuro],
+    [5.58, 4.25, 1.24, pedestalMat],
+    [6.42, 5.45, 0.44, pedestalEscuro],
+    [6.92, 4.75, 0.56, pedestalMat],
+    [7.39, 3.95, 0.38, pedestalEscuro]
+  ]) {
+    const bloco = new T.Mesh(new T.BoxGeometry(w, h, w), mat);
+    bloco.position.set(ex, y, ez);
+    bloco.castShadow = bloco.receiveShadow = true;
+    g.add(bloco);
   }
-  const manto = new T.Mesh(new T.CylinderGeometry(0.84, 1.56, 6.7, 14), cobre);
-  manto.position.set(ex, 10.6, ez);
-  const ombros = new T.Mesh(new T.SphereGeometry(1.08, 12, 10), cobreClaro);
-  ombros.position.set(ex, 13.7, ez);
-  ombros.scale.set(1.0, 0.78, 0.8);
-  const cabeca = new T.Mesh(new T.SphereGeometry(0.66, 12, 10), cobreClaro);
-  cabeca.position.set(ex, 14.8, ez);
-  const coroa = new T.Mesh(new T.CylinderGeometry(0.95, 0.68, 0.28, 12), cobre);
-  coroa.position.set(ex, 15.25, ez);
-  g.add(manto, ombros, cabeca, coroa);
-  for (let j = -3; j <= 3; j++) {
-    const raio = new T.Mesh(new T.ConeGeometry(0.14, 1.6, 5), cobreClaro);
-    const a = j * 0.45;
-    raio.position.set(ex + Math.sin(a) * 1.15, 15.2 + Math.cos(a) * 1.15, ez);
-    raio.rotation.z = -a;
-    g.add(raio);
+  // Três janelas retangulares escuras recuadas em cada face + mísulas sob a cornija
+  const detalhesPed = formas();
+  for (const rot of [0, 1, 2, 3]) {
+    const dirX = rot === 1 ? 1 : rot === 3 ? -1 : 0;
+    const dirZ = rot === 0 ? 1 : rot === 2 ? -1 : 0;
+    for (const off of [-1.05, 0, 1.05]) {
+      const wx = ex + dirX * 2.16 + (dirZ !== 0 ? off : 0);
+      const wz = ez + dirZ * 2.16 + (dirX !== 0 ? off : 0);
+      detalhesPed.caixa(0x1b2026, wx, 5.55, wz, dirZ !== 0 ? 0.56 : 0.16, 0.88, dirX !== 0 ? 0.56 : 0.16);
+    }
+    for (let m = -2; m <= 2; m++) {
+      const mx = ex + dirX * 2.42 + (dirZ !== 0 ? m * 0.95 : 0);
+      const mz = ez + dirZ * 2.42 + (dirX !== 0 ? m * 0.95 : 0);
+      detalhesPed.caixa(0x9a6a3f, mx, 6.08, mz, dirZ !== 0 ? 0.34 : 0.42, 0.34, dirX !== 0 ? 0.34 : 0.42);
+    }
   }
-  const bracoEsq = new T.Mesh(new T.CylinderGeometry(0.24, 0.38, 3.7, 10), cobreClaro);
-  bracoEsq.position.set(ex - 1.38, 15.5, ez);
-  bracoEsq.rotation.z = 0.22;
-  const tocha = new T.Mesh(new T.ConeGeometry(0.36, 1.15, 8), new T.MeshBasicMaterial({ color: new T.Color(3.2, 1.65, 0.14) }));
-  tocha.position.set(ex - 1.78, 17.85, ez);
-  const livro = new T.Mesh(new T.BoxGeometry(0.92, 1.55, 0.32), cobre);
-  livro.position.set(ex + 1.12, 13.1, ez + 0.68);
-  livro.rotation.z = -0.32;
-  g.add(bracoEsq, tocha, livro);
+  g.add(detalhesPed.malha(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 })));
+
+  unirPartes(g);
+
+  // Reserva leve temporária enquanto assets/estatua.glb é carregada
+  const reserva = new T.Group();
+  const cobreTemp = new T.MeshStandardMaterial({ color: 0x7fae9b, roughness: 0.58, metalness: 0.16 });
+  const silhueta = new T.Mesh(new T.CylinderGeometry(0.85, 1.45, 9.2, 12), cobreTemp);
+  silhueta.position.set(ex, 12.2, ez);
+  reserva.add(silhueta);
+  g.add(reserva);
+
+  const chama = new T.Mesh(
+    new T.ConeGeometry(0.32, 0.95, 8),
+    new T.MeshBasicMaterial({ color: new T.Color(3.4, 1.85, 0.22) })
+  );
+  chama.position.set(ex - 0.95, 19.65, ez + 0.72);
+  g.add(chama);
+
+  new GLTFLoader().loadAsync(new URL('../assets/estatua.glb', import.meta.url).href).then(({ scene }) => {
+    scene.updateMatrixWorld(true);
+    const caixa = new T.Box3().setFromObject(scene);
+    const tam = caixa.getSize(new T.Vector3());
+    const centroEst = caixa.getCenter(new T.Vector3());
+    const escala = 12.2 / Math.max(0.001, tam.y);
+
+    const piv = new T.Group();
+    piv.position.set(ex, 7.58, ez);
+    piv.rotation.y = -Math.PI / 2;
+    piv.scale.setScalar(escala);
+
+    scene.position.set(-centroEst.x, -caixa.min.y, -centroEst.z);
+    const tintaPatina = new T.Color(0xdcf0e5);
+    scene.traverse(m => {
+      if (!m.isMesh) return;
+      m.castShadow = m.receiveShadow = true;
+      if (m.material) {
+        m.material.metalness = Math.min(m.material.metalness ?? 0.15, 0.16);
+        m.material.roughness = Math.max(m.material.roughness ?? 0.58, 0.56);
+        m.material.color.lerp(tintaPatina, 0.28);
+        m.material.needsUpdate = true;
+      }
+    });
+    piv.add(scene);
+    g.add(piv);
+
+    // Alinha a chama luminosa exatamente ao topo real da tocha carregada
+    piv.updateMatrixWorld(true);
+    const caixaFinal = new T.Box3().setFromObject(piv);
+    const ossoTocha = scene.getObjectByName('Torch') || scene.getObjectByName('Torch_Liberty_MAT_0');
+    if (ossoTocha) {
+      const cTocha = new T.Box3().setFromObject(ossoTocha).getCenter(new T.Vector3());
+      chama.position.set(cTocha.x, caixaFinal.max.y + 0.12, cTocha.z);
+    } else {
+      chama.position.y = caixaFinal.max.y + 0.12;
+    }
+
+    g.remove(reserva);
+    g.dispatchEvent({type:'estatuaPronta'});
+    silhueta.geometry.dispose();
+    cobreTemp.dispose();
+  }).catch(e => console.warn('Usando estátua reserva em SC', e));
+
   g.visible = false;
   return g;
 }
@@ -314,33 +510,36 @@ function capelaSimples(matReboco, matTelha, matMadeira) {
   return g;
 }
 
-// Estacionamento PBR para SC
-function estacionamento(matConcreto) {
-  const f = formas(), b = f.caixa;
-  for (const x of [-9, 1, 10]) {
-    for (let i = -6; i <= 6; i += 3) b(branco, x, 0.08, i, 5, 0.03, 0.09);
-    for (let i = 0; i < 4; i++) {
-      if ((i + x) % 4 === 0) continue;
-      const z = i * 3 - 4.5;
-      const cor = [0xe0e1da, 0x919494, 0x992b26, 0x7b96b0, 0xf2f4f4][(i + x + 10) % 5];
-      b(cor, x, 0.72, z, 4.1, 0.74, 1.82);
-      b(cor, x + 0.15, 1.28, z, 2.2, 0.56, 1.56);
-      b(0x283846, x + 0.15, 1.26, z, 2.26, 0.36, 1.6);
-      for (const j of [-1, 1]) for (const s of [-1, 1]) {
-        f.tubo(0x181b20, [x + 1.3 * j, 0.38, z + 0.9 * s], [x + 1.3 * j, 0.38, z + 0.7 * s], 0.36, 0.36, 8);
-      }
+// Um único piso no referencial da loja. Cada carro tem as rodas no nível das vagas.
+function estacionamento() {
+  const f=formas(), carros=[];
+  const cores=[0xf2f1e9,0x375574,0x969da3,0x981f22,0x222933,0xe0e3e7,0x557374];
+  f.caixa(0x545961,0,.035,11.25,43,.07,12.1);
+  for(const x of [-1.5,1.5]) f.caixa(0xffda62,x,.086,11.25,.09,.012,12);
+  for(let i=0;i<10;i++) f.caixa(0xe5e1d6,0,.086,5.9+i*1.15,2.6,.012,.5);
+  for(const lado of [-1,1]) for(let j=0;j<(lado<0?3:6);j++){
+    const x=lado*(3.65+j*3.12);
+    for(const fila of [0,1]){
+      const z=fila?14.75:7.65;
+      f.caixa(0xecead8,x+lado*1.56,.083,z,.093,.014,4.68);
+      if((j+fila*3+(lado<0?2:0))%5===1)continue;
+      const k=carros.length;
+      const geo=criarCarro(cores[(j*3+fila+2*lado+7)%7],k,null,true);
+      geo.rotateY(k%3===0?Math.PI:0).translate(x,.08,z);
+      carros.push(geo);
+      f.caixa(0x282a2d,x,.082,z,2.1,.012,4.28);
     }
   }
-  const piso = new T.Mesh(new T.BoxGeometry(25, 1.1, 12.3), matConcreto);
-  piso.position.set(0, -0.5, 0);
-  const carros = f.malha(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.32 }));
-  piso.add(carros);
-  return piso;
+  const patio=f.malha(new T.MeshStandardMaterial({vertexColors:true,roughness:.93}));
+  patio.add(new T.Mesh(mergeGeometries(carros),new T.MeshStandardMaterial({
+    vertexColors:true,metalness:.29,roughness:.34
+  })));
+  return patio;
 }
 
 // ---------- Terreno lateral contínuo (fora da pista e do guardrail) ----------
 const DIST_TERRENO = [11.7, 14.5, 19, 26, 35, 47, 63, 83, 107, 135];
-const LINHAS_TERRENO = 64;
+const LINHAS_TERRENO = 120;
 const PRAIA_COLS = [11.7, 15.0, 20.0, 25.5, 31.0];
 const PRAIA_ALTS = [-0.11, -0.65, -1.25, -1.65, -2.05];
 const MAR_COLS = [23.5, 42, 78, 130, 205];
@@ -441,6 +640,7 @@ function criarFaixaTerreno(cena) {
   const praiaMat = pbr(areiaPBR, { roughness: 0.95, bumpScale: 0.12, side: T.DoubleSide });
   const praia = criarFaixaDinamica(PRAIA_COLS.length, praiaMat);
   const mar = criarFaixaDinamica(MAR_COLS.length, marMat);
+  for (const m of [mat, praiaMat, marMat]) suavizarBorda(m);
   cena.add(praia.malha, mar.malha);
 
   let ufAnterior = null, inicioAnterior = Infinity;
@@ -475,7 +675,7 @@ function criarFaixaTerreno(cena) {
     for (let i = 0; i < LINHAS_TERRENO; i++) {
       const id = inicio + i, m = id * 5, d = m - s;
       const cx = centro(s, d), cy = altura(s, d);
-      const recuo = smoothstep(160, 295, d);
+      const recuo = smoothstep(d, 510, 575);
       for (let l = 0; l < 2; l++) {
         const lado = l * 2 - 1;
         const base = (l * LINHAS_TERRENO + i) * cols;
@@ -542,18 +742,22 @@ function criarFaixaTerreno(cena) {
 }
 
 export function criarEstados(cena, centro, alturaPista) {
+  const horizonte = criarHorizonte(cena);
   const lotes = [], aux = new T.Object3D();
   function pool(m, n) {
     const l = new T.InstancedMesh(m.geometry, m.material, n);
     l.frustumCulled = false;
     l.visible = false;
     l.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    l.entrada = aplicarDither(l);
     lotes.push(l);
     cena.add(l);
     return l;
   }
-  function por(l, x, y, z, w = 1, h = 1, d = 1, ang = 0, tom = null) {
+  let entradaAtual = 1;
+  function por(l, x, y, z, w = 1, h = 1, d = 1, ang = 0, tom = null, entrada = entradaAtual) {
     if (l.count >= l.instanceMatrix.count) return;
+    l.entrada.setX(l.count, entrada);
     aux.position.set(x, y, z);
     aux.scale.set(w, h, d);
     aux.rotation.set(0, ang, 0);
@@ -576,12 +780,13 @@ export function criarEstados(cena, centro, alturaPista) {
 
   const atualizarTerreno = criarFaixaTerreno(cena);
 
-  // ---------- Marcos arquitetônicos únicos ----------
-  const loja = palacioSC(matReboco, matConcreto, matRocha);
+  // ---------- Modelos dos marcos arquitetônicos ----------
+  const loja = palacioSC(matReboco, matConcreto);
+  loja.add(estacionamento());
   const conservatorioPR = jardimBotanico(matBranco, matPasto);
   const igrejaMG = igrejaBarroca(matBranco, matTelha, matMadeira);
   const capelaMG = capelaSimples(matBranco, matTelha, matMadeira);
-  cena.add(loja, conservatorioPR, igrejaMG, capelaMG);
+
 
   // ---------- Pórticos rodoviários por estado ----------
   const porticos = {
@@ -601,7 +806,7 @@ export function criarEstados(cena, centro, alturaPista) {
     }
     porticos.NY.add(gNatal.malha(matFosco));
   }
-  for (const k in porticos) cena.add(porticos[k]);
+
 
   // ---------- Nova York (Natal) ----------
   function criarArvoreNatal() {
@@ -635,7 +840,42 @@ export function criarEstados(cena, centro, alturaPista) {
     return g;
   }
   const arvoreNatalNY = criarArvoreNatal();
-  cena.add(arvoreNatalNY);
+  // Reserva uma cópia para cada ocorrência simultânea, reaproveitando
+  // texturas e geometrias. O anel de trechos pode começar em qualquer ponto.
+  const marcos = new Map();
+  function colocarMarco(modelo, x, y, z, angulo = 0) {
+    let grupo = marcos.get(modelo);
+    if (!grupo) {
+      grupo = {usados:0, copias:[]};
+      marcos.set(modelo, grupo);
+    }
+    const indice = grupo.usados++;
+    if (!grupo.copias[indice]) {
+      const raiz = modelo.clone();
+      const entrada = prepararGrupo(raiz);
+      grupo.copias.push({raiz, entrada});
+      cena.add(raiz);
+    }
+    const {raiz, entrada} = grupo.copias[indice];
+    raiz.position.set(x, y, z);
+    raiz.rotation.y = angulo;
+    raiz.visible = true;
+    entrada.value = entradaAtual;
+    return raiz;
+  }
+  // A GLB pode terminar de carregar depois de a primeira loja ser vista.
+  loja.name = 'Havan';
+  loja.addEventListener('estatuaPronta', () => {
+    const grupo = marcos.get(loja);
+    if (!grupo) return;
+    for (const {raiz} of grupo.copias) {
+      cena.remove(raiz);
+      const materiais = new Set();
+      raiz.traverse(o => { if (o.isMesh) materiais.add(o.material); });
+      for (const m of materiais) Array.isArray(m) ? m.forEach(mat => mat.dispose()) : m.dispose();
+    }
+    marcos.delete(loja);
+  });
 
   const gradeNYGeo = formas();
   gradeNYGeo.caixa(0xeef3f8, 0, 0.16, 0, 0.38, 0.32, 12.2);
@@ -704,14 +944,14 @@ export function criarEstados(cena, centro, alturaPista) {
       verdesPR[2 + j % 2], x * .7, y + .92, z * .7, 0, -a, .12);
   }
   const araucaria = pool(araucariaGeo.malha(matFosco), 72);
-  const pinheiros = pool(folhagem(obterSpriteVegetacao('pinheiro'),5.5,10,.38), 84);
+  const pinheiros = pool(folhagem(obterSpriteVegetacao('pinheiro'),5.5,10,.38), 96);
   const rochasPR = pool(new T.Mesh(new T.DodecahedronGeometry(1, 1), matRocha), 24);
   const celeiro = formas();
   celeiro.tubo(0xadb7c1, [0, 0, 0], [0, 9, 0], 3, 3, 12);
   celeiro.tubo(0x838995, [0, 9, 0], [0, 11, 0], 3.2, 0.1, 12);
   for (let y = 1; y < 9; y += 2) celeiro.tubo(0x636874, [0, y, 0], [0, y + 0.12, 0], 3.06, 3.06, 12);
   const silo = pool(celeiro.malha(new T.MeshStandardMaterial({ vertexColors: true, metalness: 0.56, roughness: 0.38 })), 28);
-  const placaPinhao = pool(placaSimples(criarTexturaPlaca(['CUIDADO:', 'PINHÃO', 'NA PISTA'], '#f5f5f0', '#181a1b', '#181a1b'), 2.6, 1.45), 6);
+  const placaPinhao = pool(placaSimples(criarTexturaPlaca(['CUIDADO:', 'PINHÃO', 'NA PISTA'], '#f5f5f0', '#181a1b', '#181a1b'), 2.6, 1.45), 8);
 
   // ---------- Minas Gerais ----------
   const casasMG = formas();
@@ -723,12 +963,12 @@ export function criarEstados(cena, centro, alturaPista) {
     casasMG.caixa(madeiraCor, 0, 2.2, i * 3.0, 6.2, 0.22, 0.16);
   }
   casasMG.caixa(branco, 0, 4.8, 0, 3.4, 1.4, 5.8);
-  const casaMG = pool(casasMG.malha(matFosco), 48);
+  const casaMG = pool(casasMG.malha(matFosco), 84);
 
   const cercaGeo = formas();
   for (let k = -6; k < 6; k += 3) cercaGeo.caixa(madeiraCor, 0, 0.68, k, 0.18, 1.46, 0.18);
   for (const y of [0.56, 1.15]) cercaGeo.caixa(0x966038, 0, y, 0, 0.12, 0.14, 12.2);
-  const madeiraMG = pool(cercaGeo.malha(matMadeira), 64);
+  const madeiraMG = pool(cercaGeo.malha(matMadeira), 96);
 
   // Vacas malhadas atrás da cerca (apenas décor fora da pista)
   const vacaGeo = formas();
@@ -750,7 +990,7 @@ export function criarEstados(cena, centro, alturaPista) {
   const placaVacas = pool(placaSimples(criarTexturaPlaca(['CUIDADO:', 'VACAS', 'NA PISTA'], '#ffd12a', '#1b1a17', '#1b1a17'), 2.4, 1.5), 6);
 
   // ---------- Santa Catarina ----------
-  const vagas = pool(estacionamento(matConcreto), 6);
+
   const casaSCGeo = formas();
   casaSCGeo.caixa(branco, 0, 2.1, 0, 6.4, 4.2, 6.2);
   for (const i of [-1, 1]) {
@@ -779,15 +1019,15 @@ export function criarEstados(cena, centro, alturaPista) {
   const suporte = pool(new T.Mesh(new T.BoxGeometry(1, 1, 1), matConcreto), 16);
 
   // ---------- Rio de Janeiro ----------
-  const blocos = pool(new T.Mesh(new T.BoxGeometry(6.5, 4.5, 6.2), matFavela), 84);
+  const blocos = pool(new T.Mesh(new T.BoxGeometry(6.5, 4.5, 6.2), matFavela), 100);
   const janelasRJ = formas();
   for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
     janelasRJ.caixa(0xffcf6b, 3.28, -0.8 + r * 1.9, -1.8 + c * 1.8, 0.08, 0.65, 0.72);
   }
-  const luzes = pool(janelasRJ.malha(matBrilho), 84);
-  const muroRJ = pool(new T.Mesh(new T.BoxGeometry(1, 1, 1), matConcreto), 68);
+  const luzes = pool(janelasRJ.malha(matBrilho), 100);
+  const muroRJ = pool(new T.Mesh(new T.BoxGeometry(1, 1, 1), matConcreto), 96);
   const palmeirasRJ = pool(folhagem(obterSpriteVegetacao('palmeiraRJ'),6.2,9.5,.34), 76);
-  const barcosRJ = pool(new T.Mesh(new T.BoxGeometry(2.6, 1.0, 6.8), matBranco), 14);
+  const barcosRJ = pool(new T.Mesh(new T.BoxGeometry(2.6, 1.0, 6.8), matBranco), 20);
   const quiosqueGeo = formas();
   quiosqueGeo.tubo(0x6e4a2d, [0, 0, 0], [0, 2.2, 0], 1.5, 1.5, 8);
   quiosqueGeo.tubo(0xc49a52, [0, 2.2, 0], [0, 3.6, 0], 2.7, 0.15, 8);
@@ -909,8 +1149,11 @@ export function criarEstados(cena, centro, alturaPista) {
   return (uf, s, dt, trechos, noite = 0) => {
     tempo += dt;
     for (const l of lotes) l.count = 0;
-    loja.visible = conservatorioPR.visible = igrejaMG.visible = capelaMG.visible = arvoreNatalNY.visible = false;
-    for (const k in porticos) porticos[k].visible = false;
+    horizonte(uf, s, dt, noite);
+    for (const grupo of marcos.values()) {
+      grupo.usados = 0;
+      for (const copia of grupo.copias) copia.raiz.visible = false;
+    }
 
     pr.visible = uf === 'PR';
     rio.visible = uf === 'RJ';
@@ -956,22 +1199,20 @@ export function criarEstados(cena, centro, alturaPista) {
       tiro.position.set(tiro.position.x, 16 + tiro.position.x * tiro.rotation.z, -103);
     }
 
-    const alcanceZ = -[170, 220, 265, 305][nivel];
+    const alcanceZ = -alcance();
     const porticoAtivo = uf ? porticos[uf] : null;
-    let porticoColocado = false;
+
 
     for (const trecho of trechos) {
       const { x, y, z } = trecho.position;
       if (!uf || z > 12 || z < alcanceZ) continue;
+      entradaAtual = cobertura(-z);
       const i = Math.round((s - z) / 12);
       const m = i * 12;
       const bloco = ((Math.floor(i / 6) % 4) + 4) % 4; // 4 blocos modulares por estado
 
-      // Pórtico rodoviário periódico (1 visível por ciclo)
-      if (!porticoColocado && porticoAtivo && ((i % 24) + 24) % 24 === 12 && z < -28 && z > -210) {
-        porticoAtivo.visible = true;
-        porticoAtivo.position.set(x, y, z);
-        porticoColocado = true;
+      if (porticoAtivo && ((i % 24) + 24) % 24 === 12) {
+        colocarMarco(porticoAtivo, x, y, z);
       }
 
       if (uf === 'SP' && ((i % 16) + 16) % 16 === 7) {
@@ -991,9 +1232,7 @@ export function criarEstados(cena, centro, alturaPista) {
           const distPin = 24 + r * 12;
           por(pinheiros, x + lado * distPin, y + alturaSolo('PR', m, lado, distPin) - 0.25, z + 2, .85 + .45 * r, 0.9 + r * 0.65, 1, -lado * (.22 + .36 * r), tomFolha(i + lado));
           if (lado === 1 && ((i % 18) + 18) % 18 === 8) {
-            conservatorioPR.visible = true;
-            conservatorioPR.position.set(x + 28, y + alturaSolo('PR', m, 1, 28) - 0.35, z);
-            conservatorioPR.rotation.y = -0.35;
+            colocarMarco(conservatorioPR, x + 28, y + alturaSolo('PR', m, 1, 28) - 0.35, z, -0.35);
           }
           if (lado === 1 && ((i % 15) + 15) % 15 === 3) {
             por(placaPinhao, x + 11.4, y + 1.35, z, 1, 1, 1, -0.25);
@@ -1009,13 +1248,20 @@ export function criarEstados(cena, centro, alturaPista) {
             por(rochasPR, x + lado * distRocha, y + alturaSolo('PR', m, lado, distRocha) + 2, z, 4.5 + r * 3, 14 + r * 10, 4 + r * 3, r);
           }
         } else if (uf === 'SC') {
-          const pos = (((i - 4) % 24) + 24) % 24 - 10;
-          if (lado === 1 && pos === 0) {
-            loja.visible = true;
-            loja.position.set(x + 34, y - 0.3, z);
-            loja.rotation.y = -0.58;
+          if (lado === 1 && (m - primeiraHavan) % intervaloHavan === 0) {
+            const d=-z;
+            // Acompanhar o declive e a curva sem inclinar colunas ou enterrar rodas.
+            const dx=(centro(s,d-15)-centro(s,d+15))/30;
+            const dy=(alturaPista(s,d-15)-alturaPista(s,d+15))/30;
+            const predio=colocarMarco(loja, x + 40, y + .18, z, -.58);
+            predio.matrixAutoUpdate=false;
+            predio.updateMatrix();
+            const e=predio.matrix.elements;
+            for(const k of [0,8]){
+              e[k]+=dx*e[k+2];
+              e[k+1]+=dy*e[k+2];
+            }
           }
-          if (lado === 1 && pos >= -4 && pos <= -2) por(vagas, x + 26, y, z);
           if (lado < 0 && (i % 9 === 4 || (bloco === 1 && i % 5 === 0))) {
             por(casaSC, x - 28 - r * 8, y + 5.5 + r * 3, z, 1, 0.95, 1, 0.42);
           }
@@ -1032,20 +1278,16 @@ export function criarEstados(cena, centro, alturaPista) {
               por(casaMG, x - distC2, y + alturaSolo('MG', m, -1, distC2) - 0.3, z + 3, 1.05, 1.0, 1.05, 0.35);
             }
             if (((i % 26) + 26) % 26 === 10) {
-              igrejaMG.visible = true;
-              igrejaMG.position.set(x - 36, y + alturaSolo('MG', m, -1, 36) - 0.4, z);
-              igrejaMG.rotation.y = 0.52;
+              colocarMarco(igrejaMG, x - 36, y + alturaSolo('MG', m, -1, 36) - 0.4, z, 0.52);
             }
           } else {
             // Capela colonial, vacas atrás da cerca e banca de queijo
             if (((i % 22) + 22) % 22 === 6) {
-              capelaMG.visible = true;
-              capelaMG.position.set(x + 31, y + alturaSolo('MG', m, 1, 31) - 0.35, z);
-              capelaMG.rotation.y = -0.58;
+              colocarMarco(capelaMG, x + 31, y + alturaSolo('MG', m, 1, 31) - 0.35, z, -0.58);
             }
-            if (i % 2 === 1 && z > -145) {
+            if (i % 2 === 1 && z > -205) {
               const distV = 15.5 + r * 5;
-              por(vacasMG, x + distV, y + alturaSolo('MG', m, 1, distV) - 0.05, z + 2, 1.15, 1.15, 1.15, (i % 5) * 0.9);
+              por(vacasMG, x + distV, y + alturaSolo('MG', m, 1, distV) - 0.05, z + 2, 1.15, 1.15, 1.15, (i % 5) * 0.9, null, entradaAtual * (1 - smoothstep(-z, 142, 205)));
             }
             if (((i % 14) + 14) % 14 === 4) {
               const yBanca = y + alturaSolo('MG', m, 1, 14.5) - 0.1;
@@ -1123,8 +1365,7 @@ export function criarEstados(cena, centro, alturaPista) {
               por(feirasNY, x + 19.5, y + 0.05, z, 1, 1, 1, -Math.PI / 2);
             }
             if (((i % 20) + 20) % 20 === 10) {
-              arvoreNatalNY.visible = true;
-              arvoreNatalNY.position.set(x + 21.5, y + 0.05, z);
+              colocarMarco(arvoreNatalNY, x + 21.5, y + 0.05, z);
             }
             por(prediosNY, x + 29 + (bloco % 2) * 3.5, y + 6.5, z, 1, 0.92 + r * 0.35, 1, 0);
           }
@@ -1132,10 +1373,11 @@ export function criarEstados(cena, centro, alturaPista) {
       }
     }
 
+    entradaAtual = 1;
     for (const l of lotes) {
       l.visible = l.count > 0;
       if (l.visible) {
-        l.instanceMatrix.needsUpdate = true;
+        l.instanceMatrix.needsUpdate = l.entrada.needsUpdate = true;
         if (l.instanceColor) l.instanceColor.needsUpdate = true;
       }
     }

@@ -123,7 +123,8 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
       // Dispersão de luz na direção do sol. O horizonte converge para a névoa da cena.
       c+=luz*(.11*pesoMG+.22*pesoRJ+.13*pesoSP)*(1.-.78*nuvens)
         *smoothstep(.0,.13,h)/(1.+9.*r*r);
-      c=mix(c,bruma,(1.-smoothstep(.01,.1,h))*.85*neblina);
+      float bordaCeu=mix(.18+.48*smoothstep(.06,.42,abs(d.x)),.85,neblina);
+      c=mix(c,bruma,(1.-smoothstep(.008,.095,h))*bordaCeu);
       // Mares de morros (MG), planalto (PR), montanhas costeiras (RJ) e skyline em paralaxe (SP)
       for(int i=0;i<3;i++){
         float k=float(i),x=ang*(4.+k)+k*11.;
@@ -197,7 +198,7 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
       #include <colorspace_fragment>
     }`
   });
-  const ceu=new T.Mesh(new T.SphereGeometry(430,48,24),material);
+  const ceu=new T.Mesh(new T.SphereGeometry(780,48,24),material);
   ceu.onBeforeRender=()=>{
     u.nuvens.value=cena.userData.nuvens||0;
     u.neblina.value=cena.userData.neblina||0;
