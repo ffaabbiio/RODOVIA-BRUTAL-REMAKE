@@ -24,7 +24,7 @@ export function pipeline(r){
     historia:{value:null},vel:{value:null},finalTex:{value:null},
     passo:{value:px},inv:{value:new T.Matrix4()},prev:{value:new T.Matrix4()},
     proj:{value:vp},olho:{value:new T.Vector3()},delta:{value:0},foco:{value:0},
-    astro:{value:new T.Vector3()},bruma:{value:new T.Color()},agua:{value:0},
+    astro:{value:new T.Vector3()},bruma:{value:new T.Color()},neblina:{value:0},agua:{value:0},
     modo:{value:0},rapidez:{value:0},valido:{value:false},longe:{value:365}
   };
   const halo=tela(u,`varying vec2 p;uniform sampler2D mapa;uniform vec2 passo;
@@ -43,6 +43,7 @@ export function pipeline(r){
     uniform mat4 inv,prev,proj;
     uniform vec3 olho;
     uniform vec3 astro,bruma;
+    uniform float neblina;
     uniform float rapidez,foco,delta,longe,agua;
     uniform int modo;
     uniform bool valido;
@@ -101,7 +102,7 @@ export function pipeline(r){
       }
       if(foco==0.&&d<225.){
         float nevoa=smoothstep(21.,154.,d)*exp(-max(0.,pos.y)*.14);
-        c=mix(c,bruma,nevoa*.17*(1.-smoothstep(155.,225.,d)));
+        c=mix(c,bruma,neblina*nevoa*.17*(1.-smoothstep(155.,225.,d)));
       }
       if(modo==3&&valido){
         vec2 uv=p-v;
@@ -166,6 +167,7 @@ export function pipeline(r){
     u.modo.value=n;
     vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
     u.inv.value.copy(vp).invert();
+    u.neblina.value=mundo.userData.neblina||0;
     if(mundo.fog)u.bruma.value.copy(mundo.fog.color);
     u.agua.value=mundo.userData.agua||0;
     const sol=mundo.userData.astro,astro=u.astro.value;

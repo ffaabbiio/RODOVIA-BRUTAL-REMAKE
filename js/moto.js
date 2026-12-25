@@ -76,34 +76,13 @@ function carenagem() {
   return corpo;
 }
 
-// À distância, pneus, farol e escapamentos formam uma só malha. A segunda
-// malha mantém a mesma pintura da carenagem detalhada.
-function modeloDistante() {
-  const base = formas(), tinta = formas();
-  for (const z of [-.764,.764]) base.tubo(pneu,[-.135,.375,z],[.135,.375,z],.375,.375,12);
-  base.caixa(preto,0,.59,0,.53,.54,1.46);
-  base.caixa(0xff6048,0,.88,.94,.48,.09,.055);
-  base.caixa(grafite,0,1.1,-.8,.5,.34,.27);
-  tinta.caixa(0xffffff,0,.94,.56,.61,.18,.72,-.12);
-  tinta.caixa(0xffffff,0,.81,-.44,.65,.57,.74,.24);
-  for (const s of [-1,1]) {
-    base.tubo(grafite,[s*.31,.44,.23],[s*.38,.65,1],.11,.12,6);
-    base.caixa(prata,s*.38,.65,1,.17,.17,.02);
-    base.caixa(preto,s*.38,.65,1.02,.12,.12,.02);
-    base.caixa(grafite,s*.6,1.21,-.59,.17,.11,.07);
-  }
-  const grupo = base.malha();
-  grupo.add(tinta.malha());
-  return grupo;
-}
-
 const carregador = new GLTFLoader();
 const modelos = new Map();
 
 // Os encaixes e eixos são irmãos no GLB. O banco fica fora do visual
 // detalhado para manter o piloto visível ao trocar o nível de detalhe.
 async function carregarMoto(modelo,banco) {
-  const caminho = modelo.arquivo;
+  const caminho = modelo.arquivo+'?v=86';
   if (!modelos.has(caminho)) modelos.set(caminho,carregador.loadAsync(caminho));
   const casco = (await modelos.get(caminho)).scene.clone();
   const ponto = nome => casco.getObjectByName(nome);
@@ -127,7 +106,7 @@ async function carregarMoto(modelo,banco) {
 }
 
 // Geometrias e materiais fixos compartilhados por todos os pilotos.
-let molde, distante, rodaBase, sombraBase, contatoBase, farolBase;
+let molde, rodaBase, sombraBase, contatoBase, farolBase;
 // Uma projeção aditiva compartilhada, sem uma luz dinâmica por moto.
 function coneFarol() {
   const tela = document.createElement('canvas');
@@ -176,22 +155,40 @@ function lanterna(casco,assento){
   return led;
 }
 
+// A capa só gira o conjunto inteiro. Não precisa do esqueleto nem dos eixos da corrida.
+export async function criarStreetCapa(modelo,cor){
+  try {
+    const {scene}=await carregador.loadAsync(new URL('../Motos/Preparadas/street-capa.glb?v=87',import.meta.url).href);
+    scene.traverse(o=>{
+      if(!o.isMesh)return;
+      o.layers.enable(9);
+      o.castShadow=o.receiveShadow=true;
+      if(o.material.transparent)o.material.depthWrite=false;
+    });
+    const raiz=new T.Group();
+    raiz.add(scene,sombra(2.35,3.88));
+    for(const z of [-.817,.808]){
+      const contato=sombra(.54,.97,1);
+      contato.position.z=z;
+      raiz.add(contato);
+    }
+    return {raiz,modeloExposicao:scene};
+  } catch(erro){
+    console.warn('Street da capa indisponível. Usando a versão de corrida.',erro);
+    return criarMoto(cor,modelo);
+  }
+}
+
 export async function criarMoto(cor = vermelho,modelo) {
   const raiz = new T.Group(), chassi = new T.Group(), banco = new T.Group();
   sombraBase ??= sombra(2.35,3.88);
   contatoBase ??= sombra(.72,1.26,1);
-  distante ??= modeloDistante();
-  const simples = distante.clone();
-  const tinta = simples.children[0];
-  tinta.material = tinta.material.clone();
-  tinta.material.color.setHex(cor);
-  simples.visible = false;
+  let tinta;
   banco.position.set(0,.922,.045);
   let piloto, casco, rodas;
   if (modelo) {
     try {
       ({casco,rodas} = await carregarMoto(modelo,banco));
-      simples.scale.y = banco.position.y/.922;
     } catch (erro) {
       console.warn('Usando moto reserva para '+modelo.nome,erro);
     }
@@ -200,14 +197,16 @@ export async function criarMoto(cor = vermelho,modelo) {
     molde ??= carenagem();
     rodaBase ??= criarRoda(.764);
     casco = molde.clone();
-    casco.children[0].material = tinta.material;
+    tinta=casco.children[0].material.clone();
+    tinta.color.setHex(cor);
+    casco.children[0].material=tinta;
     rodas = [rodaBase.clone(),rodaBase.clone()];
     rodas[1].position.z = -.764;
     chassi.add(...rodas);
   }
   const led=lanterna(casco,banco.position);
   let ritmoAnterior=0;
-  chassi.add(casco,banco,simples);
+  chassi.add(casco,banco);
   const contato = contatoBase.clone();
   contato.position.z = .76;
   farolBase ??= coneFarol();
@@ -248,7 +247,7 @@ export async function criarMoto(cor = vermelho,modelo) {
     led.visible=freio||intensidade>.01;
     led.material.opacity=freio?1:intensidade*.5;
     ritmoAnterior=ritmo;
-    farol.visible=intensidade>.01 && altura<.2 && !simples.visible && !piloto?.caindo;
+    farol.visible=intensidade>.01 && altura<.2 && !piloto?.caindo;
     farol.material.opacity=intensidade;
     farol.rotation.z=chassi.rotation.y;
   }
@@ -311,10 +310,6 @@ export async function criarMoto(cor = vermelho,modelo) {
     chassi.position.y=altura+eixo.z*Math.sin(grau)+eixo.y*(1-Math.cos(grau));
     chassi.scale.y=1-.061*Math.sin(Math.PI*pouso/.24);
     return aterrissou;
-  }
-  function simplificar(longe) {
-    simples.visible = longe;
-    casco.visible = rodas[0].visible = rodas[1].visible = contato.visible = !longe;
   }
   const poderes={};
   function aviso(texto){
@@ -556,7 +551,7 @@ export async function criarMoto(cor = vermelho,modelo) {
     return true;
   }
   return {
-    poderes, aviso, coletarBonus, raiz, banco, chassi, girarRodas, simplificar, receberGolpe, atualizar, reiniciar, colidir, equipar, registrarAcertoArma,
+    poderes, aviso, coletarBonus, raiz, banco, chassi, girarRodas, receberGolpe, atualizar, reiniciar, colidir, equipar, registrarAcertoArma,
     atualizarSalto, reiniciarSalto, iluminar, baterNoCarro, rasparCarro,
     get derrapando(){return derrapagem>0;},
     get vibracaoCentral(){return vibracaoCentral;},
@@ -579,13 +574,24 @@ export async function criarMoto(cor = vermelho,modelo) {
     },
     descartar() {
       raiz.removeFromParent();
-      tinta.material.dispose();led.material.dispose();
+      tinta?.dispose();led.material.dispose();
       piloto?.descartar();
     },
     get raspou() { return raspou; },
     get arma() { return arma; },
     get usosRestantes() { return usosRestantes; },
     get golpeAtual() { return golpe; },
+    // A prévia compartilha as malhas da capa e mantém os encaixes do piloto.
+    exibirNaGaragem(modeloExposicao) {
+      if(!modeloExposicao || !banco.userData.modelo)return;
+      const previa=modeloExposicao.clone();
+      casco.visible=false;
+      chassi.add(previa);
+      return ()=>{
+        previa.removeFromParent();
+        casco.visible=true;
+      };
+    },
     definirPiloto(personagem) { piloto = personagem; },
     enquadrar(aspecto) { piloto?.enquadrar(aspecto); },
     ejetar,

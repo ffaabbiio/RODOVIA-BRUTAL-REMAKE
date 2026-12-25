@@ -206,7 +206,10 @@ export function criarTempo(cena,sol,ambiente,recorte){
     cena.userData.nuvens=cobertura;cena.userData.agua=agua;cena.userData.chuva=chuva;
     reflexo.lerpColors(tons[0],tons[1],noite);
     cena.fog.color.lerp(reflexo,cobertura*.12+chuva*.13);
-    cena.fog.density+=.0016*cobertura+.0034*chuva;
+    // A neblina acompanha as gotas visíveis, mesmo enquanto o asfalto ainda seca.
+    const neblina=uf==='SP' ? 1 : T.MathUtils.smoothstep(chuva,.012,1);
+    cena.userData.neblina=neblina;
+    cena.fog.density=neblina*(cena.userData.densidadeBase+.0016*cobertura+.0034*chuva);
     // Sob nuvens, o céu ilumina os volumes e substitui parte da luz direta.
     // Manter a cor da névoa nos reflexos aproxima o veículo do ambiente.
     difusa.copy(frio).lerp(cena.fog.color,.43);

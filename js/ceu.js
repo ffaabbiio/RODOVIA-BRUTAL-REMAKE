@@ -53,7 +53,7 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
   vale.colorSpace=T.SRGBColorSpace;
   const u={vale:{value:vale},dia:{value:null},tarde:{value:null},noite:{value:null},
     fase:{value:2},tempo:{value:0},rumo:{value:0},astro:{value:new T.Vector3()},
-    ruidoSC:{value:texturaNuvens()},serra:{value:0},smog:{value:0},nuvens:{value:0},
+    ruidoSC:{value:texturaNuvens()},serra:{value:0},neblina:{value:0},smog:{value:0},nuvens:{value:0},
     pesoMG:{value:0},pesoPR:{value:0},pesoRJ:{value:0},pesoSP:{value:0},pesoNY:{value:0},
     bruma:{value:cena.fog.color}};
   const material=new T.ShaderMaterial({
@@ -63,7 +63,7 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
     fragmentShader:`varying vec3 raio;
     uniform sampler2D dia,tarde,noite,ruidoSC,vale;
     uniform vec3 astro,bruma;
-    uniform float tempo,fase,rumo,nuvens,smog,serra,pesoMG,pesoPR,pesoRJ,pesoSP,pesoNY;
+    uniform float tempo,fase,rumo,nuvens,neblina,smog,serra,pesoMG,pesoPR,pesoRJ,pesoSP,pesoNY;
     float hash(vec2 p){return fract(sin(dot(p,vec2(43.75,59.14)))*43758.54);}
     void main(){
       vec3 d=normalize(raio);
@@ -123,7 +123,7 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
       // Dispersão de luz na direção do sol. O horizonte converge para a névoa da cena.
       c+=luz*(.11*pesoMG+.22*pesoRJ+.13*pesoSP)*(1.-.78*nuvens)
         *smoothstep(.0,.13,h)/(1.+9.*r*r);
-      c=mix(c,bruma,(1.-smoothstep(.01,.1,h))*.85);
+      c=mix(c,bruma,(1.-smoothstep(.01,.1,h))*.85*neblina);
       // Mares de morros (MG), planalto (PR), montanhas costeiras (RJ) e skyline em paralaxe (SP)
       for(int i=0;i<3;i++){
         float k=float(i),x=ang*(4.+k)+k*11.;
@@ -187,18 +187,21 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
       }
       if(serra>.001){
         vec4 cristas=texture2D(vale,vec2(.5+ang*.36,clamp(.095+d.y*3.28,0.,1.)));
-        vec3 valeNebuloso=mix(cristas.rgb,bruma,.18+.6*(1.-smoothstep(.0,.13,d.y)));
+        vec3 valeNebuloso=mix(cristas.rgb,bruma,neblina*(.18+.6*(1.-smoothstep(.0,.13,d.y))));
         c=mix(c,valeNebuloso,cristas.a*serra*smoothstep(-.04,.038,d.y));
       }
       c=mix(c,mix(bruma,vec3(1.4,.51,.12),1.-smoothstep(.039,.047,r)),.38*smog);
-      c=mix(c,bruma,.63*max(0.,fase-3.));
+      c=mix(c,bruma,neblina*.63*max(0.,fase-3.));
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`
   });
   const ceu=new T.Mesh(new T.SphereGeometry(430,48,24),material);
-  ceu.onBeforeRender=()=>{u.nuvens.value=cena.userData.nuvens||0;};
+  ceu.onBeforeRender=()=>{
+    u.nuvens.value=cena.userData.nuvens||0;
+    u.neblina.value=cena.userData.neblina||0;
+  };
   ceu.frustumCulled=false;ceu.renderOrder=100;
   cena.add(ceu,sol.target);
   sol.target.position.z=-10;
@@ -260,7 +263,9 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
     u.pesoSP.value=T.MathUtils.lerp(u.pesoSP.value,tema?.uf==='SP'?1:0,peso);
     u.pesoNY.value=T.MathUtils.lerp(u.pesoNY.value,tema?.uf==='NY'?1:0,peso);
     u.smog.value=poluicao;
-    cena.fog.density=densidade;
+    cena.userData.densidadeBase=densidade;
+    cena.userData.neblina=0;
+    cena.fog.density=0;
     cena.fog.color.copy(atmosfera);
     sol.color.lerpColors(a[1],b[1],t).lerp(ambar,poluicao*.25);
     ambiente.color.lerpColors(a[2],b[2],t);

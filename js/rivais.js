@@ -273,7 +273,6 @@ function desenhar(r,dt,s,estrada,velocidade) {
   raiz.visible = d>-3.45 && d<96;
   if (!raiz.visible) return;
   r.piloto.detalhe(d);
-  r.moto.simplificar(d>23);
   r.moto.iluminar(estrada.noite,r.velocidade);
   estrada.posicionar(raiz,s,d,r.x);
   const tombar = clamp(-r.vx*.055-estrada.curva(r.metros)*.14,-.54,.54);

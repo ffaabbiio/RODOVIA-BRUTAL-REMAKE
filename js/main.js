@@ -12,7 +12,7 @@ import { criarCombate } from './combate.js';
 import { criarRagdolls } from './ragdoll.js';
 import { carregarPersonagem } from './personagem.js';
 import { criarControles } from './controles.js';
-import { criarMoto } from './moto.js';
+import { criarMoto, criarStreetCapa } from './moto.js';
 import { criarEventosEstado } from './eventosEstado.js';
 import { criarEstrada } from './estrada.js';
 import { criarUI, criarGaragem } from './ui.js';
@@ -69,7 +69,7 @@ const combate = criarCombate(cena,fisica);
 const especiais=criarEventosEstado(cena,camera,combate);
 const garagem = criarGaragem();
 clima.preparar(garagem.cena);
-const vitrine = await criarMoto(PERSONAGEM_PADRAO.corMoto,MOTOS[0]);
+const vitrine = await criarStreetCapa(MOTOS[0],PERSONAGEM_PADRAO.corMoto);
 const luzVitrine = new T.DirectionalLight(0xffebdf,2.85);
 luzVitrine.position.set(-3,5,4);
 cena.add(vitrine.raiz,luzVitrine);
@@ -180,7 +180,8 @@ function montar(amigo,modelo) {
       nova.definirPiloto(piloto);
       if (pedido!==versao) { nova.descartar(); return; }
       descartarPrevia();
-      montagem={ moto:nova,amigo,modelo };
+      const restaurar=modelo===MOTOS[0] ? nova.exibirNaGaragem(vitrine.modeloExposicao) : null;
+      montagem={ moto:nova,amigo,modelo,restaurar };
       garagem.exibir(nova,piloto);
       aviso.hidden=true;
       return montagem;
@@ -205,9 +206,12 @@ async function correr() {
     rivais=await criarRivais(cena,escolhida.amigo,n=>{
       carga.textContent='Preparando pilotos · '+(n+1)+' / '+AMIGOS.length;
     },escolhida.modelo);
+    carga.textContent='Preparando veículos…';
+    await estrada.frotaPronta;
     // Prepara os programas durante a tela de carga, antes da contagem.
     if(render.compileAsync)await render.compileAsync(cena,camera);
     // Transfere o próprio conjunto exibido no palco para a pista.
+    escolhida.restaurar?.();
     moto=escolhida.moto;
     moto.amigo=escolhida.amigo;
     montagem=pendente=null;

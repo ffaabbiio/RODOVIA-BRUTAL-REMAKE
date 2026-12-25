@@ -1,3 +1,4 @@
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -272,6 +273,55 @@ function equiparF250(g,luzes){
   }).catch(erro=>console.warn('Picape padrão mantida. Falha ao carregar a F-250.',erro));
 }
 
+// Cabine, ferragens e rodas agrupadas numa única malha de primeiro plano.
+function bauDetalhado(){
+  const f=formas(),b=f.caixa,aco=0xaebac3,escuro=0x202832,vermelho=0xc52826;
+  function painel(c,x,y,z,w,h,d,r){
+    f.incluir(new RoundedBoxGeometry(w,h,d,2,r),c,x,y,z);
+  }
+  b(escuro,0,.82,0,1.67,.42,8.05);
+  painel(vermelho,0,1.16,-2.91,2.34,1.49,2.37,.19);
+  painel(0x162b3d,0,2.17,-2.88,2.27,1.22,2.27,.23);
+  painel(vermelho,0,2.78,-2.83,2.31,.24,2.22,.11);
+  casca(f,vermelho,[[-3.85,.99,2.84,2.87],[-3.52,1.03,2.82,3.1],[-2.57,1.08,2.8,3.46],[-1.8,1.08,2.8,3.53]]);
+  painel(escuro,0,.54,-3.96,2.39,.42,.34,.1);
+  painel(escuro,0,1.17,-4.065,1.45,.75,.14,.064);
+  for(let j=0;j<6;j++)b(aco,0,.93+j*.098,-4.145,1.31,.025,.024);
+  b(aco,0,.59,-4.14,.49,.15,.018);
+  b(0xd4d9dc,0,2.31,1.25,2.46,2.53,5.68);
+  b(escuro,0,.74,4.01,2.45,.43,.17);
+  b(aco,0,.37,4.06,2.4,.12,.11);
+  for(const s of [-1,1]){
+    b(vermelho,s*1.124,2.21,-2.2,.07,1.13,.68);
+    b(vermelho,s*1.06,2.23,-3.89,.11,1.09,.12,0,s*.5);
+    b(escuro,s*1.17,1.5,-2.19,.065,.06,.29);
+    for(const y of [1.95,2.52])b(escuro,s*1.23,y,-3.52,.34,.04,.055);
+    painel(escuro,s*1.38,2.22,-3.5,.17,.59,.19,.06);
+    b(aco,s*.98,.89,-4.074,.35,.23,.063);
+    b(0xf69321,s*1.14,.89,-4.095,.065,.22,.045);
+    b(aco,s*1.01,.51,-1.07,.32,.53,.94);
+    for(const y of [1.11,3.53])b(aco,s*1.23,y,1.25,.06,.09,5.74);
+    for(let j=0;j<32;j++)b(0xb2bec6,s*1.233,2.33,-1.51+j*.177,.02,2.32,.036);
+    b(vermelho,s*1.25,1.37,1.25,.02,.21,5.66);
+    for(let j=0;j<9;j++)b(0xffdfb3,s*1.265,1.12,-1.39+j*.65,.01,.052,.23);
+    b(0xbac5cb,s*.603,2.32,4.103,1.185,2.39,.033);
+    for(const x of [.13,.94])b(0x576473,s*x,2.32,4.14,.04,2.38,.04);
+    for(const y of [1.36,2.31,3.28])b(aco,s*1.1,y,4.15,.23,.084,.045);
+    for(const z of [-3.05,2.96]){
+      const roda=(x,r,c,n)=>f.tubo(c,[s*(x-.07),.48,z],[s*x,.48,z],r,r,n);
+      f.tubo(0x15181d,[s*.78,.48,z],[s*1.204,.48,z],.48,.48,32);
+      roda(1.226,.31,aco,28);roda(1.237,.245,escuro,24);roda(1.25,.16,aco,20);
+      for(let j=0;j<8;j++){
+        const a=j*Math.PI/4,y=.48+.122*Math.sin(a),v=z+.122*Math.cos(a);
+        f.tubo(escuro,[s*1.25,y,v],[s*1.27,y,v],.022,.022,6);
+      }
+    }
+  }
+  const mesh=f.malha(pintura);
+  mesh.layers.enable(9);mesh.castShadow=mesh.receiveShadow=true;
+  return mesh;
+}
+
 export function criarUtilitario(i,luzes){
   const [nome,l,p,h,cor]=frota[i],w=l/2,z=p/2;
   const pesado=i>=2,bus=i===3,carga=i===2||i===4;
@@ -281,6 +331,7 @@ export function criarUtilitario(i,luzes){
   if(i===4)eixos.push(-z+3.5,z-2.24,z-3.34);
   const led=formas(),stop=formas();
   function montar(detalhe){
+    if(i===2&&detalhe)return bauDetalhado();
     const f=formas(),b=f.caixa;
     b(grafite,0,.56,0,l-.32,.42,p-.16);
     b(cor,0,(cintura+.35)/2,(fim-z)/2,l,cintura-.35,fim+z);
