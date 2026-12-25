@@ -1,4 +1,5 @@
 import {criarRoubo} from './roubo.js';
+import {instalarMD500} from './md500.js';
 import * as T from 'three';
 import {temaDoNivel,ESTADOS} from './config.js';
 import {formas} from './formas.js';
@@ -44,6 +45,7 @@ function criarHeli(){
   const led=peca(new T.SphereGeometry(.105,6,4),neon(0xff2010));
   rotor.position.y=1.37;cauda.position.set(.23,.73,-5.62);led.position.set(0,1.83,-5.8);
   heli.add(rotor,cauda,led);
+  instalarMD500(heli,rotor,cauda,led);
   return {heli,rotor,cauda,led};
 }
 
@@ -121,7 +123,7 @@ export function criarEventosEstado(cena,camera,combate){
       corpo=alvo.piloto.corpo;
       cena.attach(corpo);inicio.copy(corpo.position);rotacao.copy(corpo.quaternion);
       combate.atingirRival(alvo,'abducao',s,estrada);
-      somEvento('abducao');
+      somEvento('abducao',foco.z);
     }
     verde.visible=t>=.9&&t<2.59;
     if(verde.visible){
@@ -146,7 +148,7 @@ export function criarEventosEstado(cena,camera,combate){
       raio.position.copy(foco);raio.position.y+=.62;
       combate.atingirRival(alvo,'raio',s,estrada);
       faiscas.emitir(raio.position,0x54bcff);
-      somEvento('raio');
+      somEvento('raio',foco.z);
     }
     raio.visible=t<.58;
     const flash=Math.max(0,1-(t-.4)*4);
@@ -167,13 +169,14 @@ export function criarEventosEstado(cena,camera,combate){
     heli.position.y=damp(heli.position.y,foco.y+5.45+fugir*16,4,dt);
     heli.position.z=damp(heli.position.z,foco.z-4-18*fugir,4,dt);
     heli.rotation.set(.11,lado*(-.63+2.9*fugir),lado*(.12+.46*fugir));
+    cena.userData.distHeli=heli.position.distanceTo(camera.position);
     origem.copy(heli.position);origem.y-=.76;
     apontar(branco,origem,foco);branco.material.opacity=.123*(1-fugir);
     if(t>=tempoTiro&&indice<4){
       indice++;tempoTiro+=.135;
       tiro.visible=true;
       apontar(tiro,origem,foco);tiro.position.lerp(foco,.5);
-      faiscas.emitir(foco,0xff932b);somEvento('rajada');
+      faiscas.emitir(foco,0xff932b);somEvento('rajada',foco.z);
       if(indice===4){
         atingido=true;
         combate.atingirRival(alvo,'rajada',s,estrada);

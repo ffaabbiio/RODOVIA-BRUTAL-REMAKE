@@ -34,7 +34,22 @@ export function criarOcorrencias(registrar,modelo,trafego,rampas){
     faixaBranca.caixa(0xffca27,lado*.958,.72,0,.024,.33,.32,Math.PI/4);
   }
   faixaBranca.caixa(0xffffff,0,.67,2.086,1.12,.16,.03);
-  modelo.add(faixaBranca.malha());
+  const pintura=faixaBranca.malha();
+  modelo.add(pintura);
+  function equipar(g){
+    const {w,z,h}=g.userData;
+    const base=modelo.children.slice(0,6);
+    modelo.remove(...base,...luzes,pulsoLuz,pintura);
+    modelo.add(...g.children.slice(),...luzes,pulsoLuz);
+    modelo.userData=g.userData;
+    Object.assign(viatura,{largura:w+.405,alto:h,raio:z+.94,
+      seta:modelo.getObjectByName('Seta'),freio:modelo.getObjectByName('Freio')});
+    for(const luz of luzes){
+      luz.position.set(Math.sign(luz.position.x)*.263,h-.037,.19);
+      luz.scale.set(.87,.7,1.04);
+    }
+    pulsoLuz.position.y=h+.06;
+  }
   let proxima,tempo,pulso,escapou,alternar;
   function guardar(o){
     o.atingido=true;o.modelo.visible=false;o.metros=Infinity;
@@ -76,7 +91,7 @@ export function criarOcorrencias(registrar,modelo,trafego,rampas){
         if(!v.mudanca && !v.sinal && d< -4 && perto && tempo>.5)v.podeMudar=true;
         if(pulso<=0){
           alternar=!alternar;pulso=.39;
-          sirene(alternar,Math.max(0,1-Math.abs(d)/48));
+          sirene(alternar,Math.max(0,1-Math.abs(d)/48),v.x-x);
         }
         const azul=tempo%.32<.16;
         luzes[0].material.color.setHex(0x267aff).multiplyScalar(azul?7:.25);
@@ -91,5 +106,5 @@ export function criarOcorrencias(registrar,modelo,trafego,rampas){
     aviso.hidden=!texto;
     if(aviso.textContent!==texto)aviso.textContent=texto;
   }
-  return {reiniciar,atualizar};
+  return {reiniciar,atualizar,equipar};
 }

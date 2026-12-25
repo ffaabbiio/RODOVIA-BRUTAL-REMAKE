@@ -53,7 +53,7 @@ function decidir(c,carros,rampas,s,dt){
          (!desvio || d<=inicioDesvio) && livre(c,destino,carros,desvio)){
         c.mudanca={origem:c.x,destino,tempo:0,espera:Math.max(0,.85-c.sinal)};
       }
-      c.seta.position.x=lado*(c.largura-.635);
+      c.seta.position.x=lado*(c.seta.userData.afastamento??(c.largura-.635));
     }
   }
   const m=c.mudanca;

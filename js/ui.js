@@ -168,7 +168,8 @@ export function criarUI(jogador,modelo,acoes) {
   pausa[0].onclick = () => fim ? acoes.repetir() : acoes.continuar();
   pausa[1].onclick = acoes.sair;
   for (const [i,b] of pausa.entries()) b.onpointermove = () => destacar(pausa,i);
-  const final=[...pausa,salvar], opcoesPausa=[...pausa,id('grafPausa'),id('climaPausa'),id('gorePausa')];
+  const final=[...pausa,salvar], opcoesPausa=[...pausa,id('grafPausa'),id('climaPausa'),id('gorePausa'),...document.querySelectorAll('#mix input')];
+  opcoesPausa.forEach((b,i)=>b.onpointerdown=()=>{if(!fim&&!modoPlacar)destacar(opcoesPausa,i)});
   function navegar(acao,pausado) {
     const emPlacar=pausado && modoPlacar;
     const podeSalvar=fim && !id('envio').hidden && !salvar.disabled;
@@ -180,7 +181,13 @@ export function criarUI(jogador,modelo,acoes) {
       destacar(final,2);
       salvar.scrollIntoView({block:'nearest'});
     }
-    if (pausado && !fim && !emPlacar && (acao==='esquerda'||acao==='direita')) id('somPausa').click();
+    if (pausado && !fim && !emPlacar && (acao==='esquerda'||acao==='direita')) {
+      const el=lista[foco];
+      if(el.type==='range'){
+        el.value=Number(el.value)+(acao==='direita'?5:-5);
+        el.dispatchEvent(new Event('input'));
+      }else id('somPausa').click();
+    }
     if (acao==='cima' || acao==='baixo') destacar(lista,foco+(acao==='cima'?-1:1));
     if (acao==='confirmar' || acao==='start') {
       if (emPlacar) acoes.continuar();
@@ -214,7 +221,7 @@ export function criarUI(jogador,modelo,acoes) {
       id('resultado').hidden=!fim;
       id('titulo').textContent=fim?'FIM DE CORRIDA':'PAUSADO';
       pausa[0].textContent=fim?'CORRER NOVAMENTE':'CONTINUAR';
-      destacar(pausa,0);
+      destacar(fim?pausa:opcoesPausa,0);
     },
     verPlacar() {
       fim=false;

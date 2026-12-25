@@ -5,6 +5,7 @@ import {criarOcorrencias} from './ocorrencias.js';
 import { criarTransito } from './transito.js';
 import { criarBonus } from './bonus.js';
 import {criarCarro,criarUtilitario} from './carros.js';
+import {criarFrota} from './frota.js';
 import {pavimento} from './materiais.js';
 import {nivel as qualidade,ajustarMapa} from './qualidade.js';
 import {criarEntorno} from './entorno.js';
@@ -320,6 +321,7 @@ export function criarEstrada(cena) {
     return registrar('carro',modelo,z+.94,h,w+.405);
   }
   const trafego=Array.from({length:maximo.carros},(_,i)=>veiculo(i));
+  const renovar=criarFrota(cena,trafego,luzCarro,g=>ocorrencias.equipar(g));
   const moldeRampa=criarRampa();
   for(let i=0;i<2;i++) {
     const modelo=moldeRampa.clone();
@@ -399,6 +401,7 @@ export function criarEstrada(cena) {
     return (Math.random()-.5)*.64;
   }
   function colocar(o,metros,pista,velocidade=0) {
+    renovar(o);
     const desvio=o.especial?0:sortearDesvio(pista,o.largura);
     const xAlvo=pista*faixa+desvio;
     if(velocidade>0){

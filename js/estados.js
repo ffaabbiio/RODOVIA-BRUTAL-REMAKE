@@ -1,4 +1,5 @@
-import { criarSerra } from './serraSC.js';
+import {instalarMD500} from './md500.js';
+import { criarSerra, folhagem, tomFolha } from './serraSC.js';
 import * as T from 'three';
 import { formas } from './formas.js';
 import { nivel } from './qualidade.js';
@@ -342,7 +343,7 @@ const PRAIA_COLS = [11.7, 15.0, 20.0, 25.5, 31.0];
 const PRAIA_ALTS = [-0.11, -0.65, -1.25, -1.65, -2.05];
 const MAR_COLS = [23.5, 42, 78, 130, 205];
 
-function alturaSolo(uf, m, lado, x) {
+export function alturaSolo(uf, m, lado, x) {
   const t = smoothstep(x, 12.2, 42);
   const longe = smoothstep(x, 42, 120);
   if (uf === 'MG') {
@@ -531,12 +532,13 @@ export function criarEstados(cena, centro, alturaPista) {
     cena.add(l);
     return l;
   }
-  function por(l, x, y, z, w = 1, h = 1, d = 1, ang = 0) {
+  function por(l, x, y, z, w = 1, h = 1, d = 1, ang = 0, tom = null) {
     if (l.count >= l.instanceMatrix.count) return;
     aux.position.set(x, y, z);
     aux.scale.set(w, h, d);
     aux.rotation.set(0, ang, 0);
     aux.updateMatrix();
+    if (tom) l.setColorAt(l.count, tom);
     l.setMatrixAt(l.count++, aux.matrix);
   }
 
@@ -574,16 +576,18 @@ export function criarEstados(cena, centro, alturaPista) {
   // ---------- Araucárias e Pinheiros (PR) ----------
   const araucariaGeo = formas();
   araucariaGeo.tubo(0x553b28, [0, 0, 0], [0, 11.2, 0], 0.36, 0.2, 8);
+  const verdesPR = [0x305333, 0x3e6030, 0x476b3d, 0x547538];
   for (let j = 0; j < 8; j++) {
-    const a = j * 2.4, x = 3.2 * Math.cos(a), z = 3.2 * Math.sin(a), y = 9.0 + j * 0.36;
+    const a = j * 2.4, raio = 3.6 - j * .14;
+    const x = raio * Math.cos(a), z = raio * Math.sin(a), y = 9.0 + j * 0.36;
     araucariaGeo.tubo(0x553b28, [0, y - 2.1, 0], [x, y, z], 0.14, 0.06, 5);
-    araucariaGeo.tubo(0x284d27, [x * 0.72, y - 0.35, z * 0.72], [x, y + 0.48, z], 0.65, 1.9, 7);
+    araucariaGeo.incluir(new T.DodecahedronGeometry().scale(2.1,.86,1.62),
+      verdesPR[j % 4], x, y + .4, z, 0, -a, .22);
+    araucariaGeo.incluir(new T.IcosahedronGeometry().scale(1.55,.7,1.24),
+      verdesPR[2 + j % 2], x * .7, y + .92, z * .7, 0, -a, .12);
   }
   const araucaria = pool(araucariaGeo.malha(matFosco), 72);
-  const pinheiros = pool(new T.Mesh(
-    new T.PlaneGeometry(5.5, 10).translate(0, 5, 0),
-    new T.MeshStandardMaterial({ map: obterSpriteVegetacao('pinheiro'), alphaTest: 0.38, side: T.DoubleSide, roughness: 0.88 })
-  ), 84);
+  const pinheiros = pool(folhagem(obterSpriteVegetacao('pinheiro'),5.5,10,.38), 84);
   const rochasPR = pool(new T.Mesh(new T.DodecahedronGeometry(1, 1), matRocha), 24);
   const celeiro = formas();
   celeiro.tubo(0xadb7c1, [0, 0, 0], [0, 9, 0], 3, 3, 12);
@@ -665,10 +669,7 @@ export function criarEstados(cena, centro, alturaPista) {
   }
   const luzes = pool(janelasRJ.malha(matBrilho), 84);
   const muroRJ = pool(new T.Mesh(new T.BoxGeometry(1, 1, 1), matConcreto), 68);
-  const palmeirasRJ = pool(new T.Mesh(
-    new T.PlaneGeometry(6.2, 9.5).translate(0, 4.75, 0),
-    new T.MeshStandardMaterial({ map: obterSpriteVegetacao('palmeiraRJ'), alphaTest: 0.34, side: T.DoubleSide, roughness: 0.86 })
-  ), 76);
+  const palmeirasRJ = pool(folhagem(obterSpriteVegetacao('palmeiraRJ'),6.2,9.5,.34), 76);
   const barcosRJ = pool(new T.Mesh(new T.BoxGeometry(2.6, 1.0, 6.8), matBranco), 14);
   const quiosqueGeo = formas();
   quiosqueGeo.tubo(0x6e4a2d, [0, 0, 0], [0, 2.2, 0], 1.5, 1.5, 8);
@@ -722,7 +723,9 @@ export function criarEstados(cena, centro, alturaPista) {
   const helicoptero = heli.malha(matBrilho);
   const helice = new T.Mesh(new T.BoxGeometry(8, 0.09, 0.26), new T.MeshBasicMaterial({ color: 0x252530 }));
   helice.position.y = 1.14;
-  helicoptero.add(helice);
+  const rotorCauda = new T.Mesh(new T.BufferGeometry(),helice.material);
+  helicoptero.add(helice,rotorCauda);
+  instalarMD500(helicoptero,helice,rotorCauda);
   rio.add(helicoptero);
   const farol = new T.Mesh(
     new T.ConeGeometry(4, 24, 14, 1, true).translate(0, -12, 0),
@@ -799,6 +802,7 @@ export function criarEstados(cena, centro, alturaPista) {
       helicoptero.visible = !cena.userData.heliAtivo;
       helicoptero.position.set(13 * Math.sin(tempo * 0.45), 16 + Math.cos(tempo), -78);
       helice.rotation.y = tempo * 33;
+      rotorCauda.rotation.x = tempo * 55;
       farol.rotation.z = 0.62 * Math.sin(tempo * 1.8);
       disparo -= dt;
       if (disparo < 0) {
@@ -840,10 +844,11 @@ export function criarEstados(cena, centro, alturaPista) {
         if (uf === 'PR') {
           if (((i + (lado > 0 ? 1 : 0)) % 2) === 0) {
             const distX = 14.5 + bloco * 0.9;
-            por(araucaria, x + lado * distX, y + alturaSolo('PR', m, lado, distX) - 0.25, z, 1.18, 0.85 + r * 0.55, 1.18, i);
+            const largura = .98 + .24 * r;
+            por(araucaria, x + lado * distX, y + alturaSolo('PR', m, lado, distX) - 0.25, z, largura, 0.85 + r * 0.55, largura, i, tomFolha(i * lado));
           }
           const distPin = 24 + r * 12;
-          por(pinheiros, x + lado * distPin, y + alturaSolo('PR', m, lado, distPin) - 0.25, z + 2, 1.1, 0.9 + r * 0.65, 1, -lado * 0.35);
+          por(pinheiros, x + lado * distPin, y + alturaSolo('PR', m, lado, distPin) - 0.25, z + 2, .85 + .45 * r, 0.9 + r * 0.65, 1, -lado * (.22 + .36 * r), tomFolha(i + lado));
           if (lado === 1 && ((i % 18) + 18) % 18 === 8) {
             conservatorioPR.visible = true;
             conservatorioPR.position.set(x + 28, y + alturaSolo('PR', m, 1, 28) - 0.35, z);
@@ -933,12 +938,12 @@ export function criarEstados(cena, centro, alturaPista) {
               if (noite > 0.12) por(luzes, x - dB2, yB2, z + 2, 1.1, 1.0 + r * 0.6, 1.05, 0);
             }
             if (i % 3 === 0) {
-              por(palmeirasRJ, x - 13.5, y + alturaSolo('RJ', m, -1, 13.5) - 0.2, z + 3, 0.95, 0.9 + r * 0.35, 1, 0.25);
+              por(palmeirasRJ, x - 13.5, y + alturaSolo('RJ', m, -1, 13.5) - 0.2, z + 3, 0.86 + .27 * r, 0.9 + r * 0.35, 1, 0.25 + .28 * r, tomFolha(i));
             }
           } else {
             // Orla: palmeiras costeiras, quiosques e barcos
             if (i % 2 === 0) {
-              por(palmeirasRJ, x + 13.8 + r * 2.2, y - 0.55, z, 1.0, 0.95 + r * 0.4, 1, -0.3);
+              por(palmeirasRJ, x + 13.8 + r * 2.2, y - 0.55, z, .95 + .28 * r, 0.95 + r * 0.4, 1, -.25 - .3 * r, tomFolha(i + 2));
             }
             if (i % 4 === 1) {
               por(quiosquesRJ, x + 18.5, y - 1.18, z, 1.15, 1.1, 1.15, r * 2);
@@ -953,7 +958,10 @@ export function criarEstados(cena, centro, alturaPista) {
 
     for (const l of lotes) {
       l.visible = l.count > 0;
-      if (l.visible) l.instanceMatrix.needsUpdate = true;
+      if (l.visible) {
+        l.instanceMatrix.needsUpdate = true;
+        if (l.instanceColor) l.instanceColor.needsUpdate = true;
+      }
     }
   };
 }

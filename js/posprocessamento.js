@@ -24,7 +24,7 @@ export function pipeline(r){
     historia:{value:null},vel:{value:null},finalTex:{value:null},
     passo:{value:px},inv:{value:new T.Matrix4()},prev:{value:new T.Matrix4()},
     proj:{value:vp},olho:{value:new T.Vector3()},delta:{value:0},foco:{value:0},
-    astro:{value:new T.Vector3()},noite:{value:0},agua:{value:0},
+    astro:{value:new T.Vector3()},bruma:{value:new T.Color()},agua:{value:0},
     modo:{value:0},rapidez:{value:0},valido:{value:false},longe:{value:365}
   };
   const halo=tela(u,`varying vec2 p;uniform sampler2D mapa;uniform vec2 passo;
@@ -42,8 +42,8 @@ export function pipeline(r){
     uniform vec2 passo;
     uniform mat4 inv,prev,proj;
     uniform vec3 olho;
-    uniform vec3 astro;
-    uniform float rapidez,foco,delta,longe,noite,agua;
+    uniform vec3 astro,bruma;
+    uniform float rapidez,foco,delta,longe,agua;
     uniform int modo;
     uniform bool valido;
     float profundidade(vec2 uv){
@@ -99,9 +99,9 @@ export function pipeline(r){
           }
         }
       }
-      if(foco==0.&&d<190.){
-        float nevoa=smoothstep(14.,164.,d)*exp(-max(0.,pos.y)*.23);
-        c=mix(c,mix(vec3(.54,.65,.78),vec3(.12,.17,.26),noite),nevoa*.21);
+      if(foco==0.&&d<225.){
+        float nevoa=smoothstep(21.,154.,d)*exp(-max(0.,pos.y)*.14);
+        c=mix(c,bruma,nevoa*.17*(1.-smoothstep(155.,225.,d)));
       }
       if(modo==3&&valido){
         vec2 uv=p-v;
@@ -115,7 +115,7 @@ export function pipeline(r){
         float brilho=exp(-23.*length(raio));
         float feixe=pow(abs(cos(6.*atan(raio.y,raio.x))),12.);
         float reflexo=exp(-110.*length(p-.5+eixo*.48));
-        c+=vec3(1.,.59,.24)*visivel*(.085*reflexo+(.13+.15*feixe)*brilho);
+        c+=vec3(1.,.59,.24)*visivel*astro.z*(.085*reflexo+(.13+.15*feixe)*brilho);
       }
       gl_FragColor=vec4(c,d);
     }`);
@@ -134,7 +134,15 @@ export function pipeline(r){
       #include <colorspace_fragment>
       gl_FragColor.rgb+=(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5)/255.;
     }`);
-  const fxaa=new FullScreenQuad(new T.ShaderMaterial({...FXAAShader,uniforms:T.UniformsUtils.clone(FXAAShader.uniforms)}));
+  // O alvo da cena só tem o nível 0. Evita derivadas indefinidas quando
+  // pixels vizinhos encerram a busca de bordas em iterações diferentes.
+  const fxaa=new FullScreenQuad(new T.ShaderMaterial({...FXAAShader,
+    // Uma única saída de ApplyFXAA evita o aviso de retorno não inicializado no ANGLE.
+    fragmentShader:FXAAShader.fragmentShader
+      .replace('texture( tex2D, uv )','textureLod( tex2D, uv, 0.0 )')
+      .replace(/if \( ShouldSkipPixel\( luminance \) \) \{\s*return Sample\( tex2D, uv \);\s*\}([\s\S]*?)return Sample\( tex2D, uv \);/,
+        'if (!ShouldSkipPixel(luminance)) {$1} return Sample( tex2D, uv );'),
+    uniforms:T.UniformsUtils.clone(FXAAShader.uniforms)}));
   function passar(quad,destino){r.setRenderTarget(destino);quad.render(r);}
   function desenhar(mundo,cam,metros=0,velocidade=0,foco=0){
     r.getDrawingBufferSize(tam);
@@ -158,11 +166,13 @@ export function pipeline(r){
     u.modo.value=n;
     vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
     u.inv.value.copy(vp).invert();
-    u.noite.value=mundo.userData.noite||0;
+    if(mundo.fog)u.bruma.value.copy(mundo.fog.color);
     u.agua.value=mundo.userData.agua||0;
     const sol=mundo.userData.astro,astro=u.astro.value;
-    if(sol&&u.noite.value<.5&&!(mundo.userData.nuvens>.4)){
+    const intensidadeSol=(1-(mundo.userData.noite||0))*(1-(mundo.userData.nuvens||0));
+    if(sol&&intensidadeSol>.01){
       astro.copy(sol).multiplyScalar(100).add(cam.position).applyMatrix4(vp);
+      astro.z=astro.z<1?intensidadeSol:-1;
       astro.x=astro.x*.5+.5;astro.y=astro.y*.5+.5;
     }else astro.z=-1;
     u.olho.value.copy(cam.position);

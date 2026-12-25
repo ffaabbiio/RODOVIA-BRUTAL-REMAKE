@@ -7,6 +7,7 @@ const gotas=[700,1500,2700,4200];
 const ciclo=[2,3,1,3];
 const tons=[new T.Color(0x97afbc),new T.Color(0x44576b)];
 const reflexo=new T.Color();
+const difusa=new T.Color(),frio=new T.Color(0xc7ddf2);
 
 // Partículas em coordenadas do mundo. Só o deslocamento do volume muda
 // por quadro, inclusive na câmera lenta das quedas.
@@ -184,7 +185,7 @@ export function criarTempo(cena,sol,ambiente,recorte){
     cobertura=corrida&&(modo===1||modo===3)?1:0;
     agua=chuva;
     gotas(0,0,0,0);spray(0,0,0,null,null);
-    cena.userData.nuvens=cobertura;cena.userData.agua=agua;
+    cena.userData.nuvens=cobertura;cena.userData.agua=agua;cena.userData.chuva=chuva;
   }
   // O ciclo meteorológico é independente do nível e do sorteio do trânsito.
   function atualizar(dt,noite,parado=false,uf){
@@ -202,15 +203,21 @@ export function criarTempo(cena,sol,ambiente,recorte){
     cobertura=parado?Number(alvo!==2):T.MathUtils.damp(cobertura,alvo===2?0:1,taxa,dt);
     chuva=parado?Number(alvo===1):T.MathUtils.damp(chuva,alvo===1?1:0,taxa,dt);
     agua=parado?chuva:T.MathUtils.damp(agua,chuva,chuva>agua?.42:.064,dt);
-    cena.userData.nuvens=cobertura;cena.userData.agua=agua;
+    cena.userData.nuvens=cobertura;cena.userData.agua=agua;cena.userData.chuva=chuva;
     reflexo.lerpColors(tons[0],tons[1],noite);
-    cena.fog.color.lerp(reflexo,cobertura*.16);
-    cena.fog.density+=.002*cobertura+.004*chuva;
-    sol.intensity*=1-.81*cobertura;
-    recorte.intensity=1.2-.38*cobertura;
-    ambiente.intensity*=1+.38*cobertura-.22*chuva;
-    ambiente.color.lerp(reflexo,.32*cobertura);
-    cena.environmentIntensity*=1-.35*cobertura;
+    cena.fog.color.lerp(reflexo,cobertura*.12+chuva*.13);
+    cena.fog.density+=.0016*cobertura+.0034*chuva;
+    // Sob nuvens, o céu ilumina os volumes e substitui parte da luz direta.
+    // Manter a cor da névoa nos reflexos aproxima o veículo do ambiente.
+    difusa.copy(frio).lerp(cena.fog.color,.43);
+    sol.color.lerp(difusa,.55*cobertura);
+    sol.intensity*=1-.72*cobertura-.1*chuva;
+    recorte.intensity=1.08-.32*cobertura;
+    recorte.color.lerp(difusa,.84*cobertura);
+    ambiente.intensity*=1+.52*cobertura-.16*chuva;
+    ambiente.color.lerp(difusa,.46*cobertura);
+    ambiente.groundColor.lerp(reflexo,.25*chuva);
+    cena.environmentIntensity*=1-.23*cobertura;
     const luz=tempestade.atualizar(dt,!parado&&alvo===1&&chuva>.48);
     ambiente.intensity+=1.65*luz;
     cena.userData.exposicao*=1-.09*chuva+.26*luz;

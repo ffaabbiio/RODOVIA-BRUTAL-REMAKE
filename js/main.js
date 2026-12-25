@@ -475,7 +475,7 @@ function quadro(agora) {
   const posicao = rivais.renderizar(dt,distancia,estrada);
 
   tempo.desenhar(dt,moto,rivais,noite,false,estrada.objetos);
-  atualizarMotor(moto);
+  atualizarMotor(moto,estrada.objetos,distancia,cena.userData);
   posicionarCamera(agora);
   especiais.atualizar(dt,distancia,moto,rivais.lista,estrada);
   hud(dt,entrada,posicao);

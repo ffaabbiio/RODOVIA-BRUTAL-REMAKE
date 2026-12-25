@@ -92,7 +92,7 @@ export function criarCombate(cena,fisica) {
     tremor=evento.carro ? 2.6 : 1;
     foco=moto.raiz.position.x;
     som.tempoAudio(escalaMinima);
-    som.queda(moto.amigo,true);
+    som.queda(moto.amigo,true,evento.tipo,evento.velocidade-(evento.carro?.velocidade??0));
     moto.ejetar(fisica,{...evento,jogador:true});
     faiscas.emitir(ponto.set(foco,.45,evento.carro ? -.93 : 0),0xffad29);
     if (evento.carro) fumaca.emitir(ponto);
@@ -123,7 +123,7 @@ export function criarCombate(cena,fisica) {
     // O impulso já deslocou a moto neste quadro, antes da renderização.
     estrada.posicionar(r.moto.raiz,s,r.metros-s,r.x);
     if (credito && !jogadorCaindo) som.tempoAudio(escalaMinima);
-    som.queda(r.amigo,motivo!=='equilibrio');
+    som.queda(r.amigo,motivo!=='equilibrio',motivo,r.velocidade-(carro?.velocidade??0),Math.abs(r.metros-s));
     r.piloto.cair(fisica,{tipo:motivo==='equilibrio'?r.tipoImpacto:motivo,
       lado,saida,velocidade:r.velocidade,credito,
       origemPista:{x:r.moto.raiz.position.x-r.x,y:r.moto.raiz.position.y},
@@ -159,7 +159,7 @@ export function criarCombate(cena,fisica) {
     ponto.y += r.moto.altura+(golpe.tipo==='chute' ? 1.05 : 1.47);
     impacto.emitir(ponto,0xffce52);
     if (!r.vida) derrubar(r,'equilibrio',s,estrada);
-    som.golpe(golpe.tipo,golpe.arma);
+    som.golpe(golpe.tipo,golpe.arma,r.amigo);
   }
 
   function deslocar(r,dt,s,estrada) {
@@ -221,12 +221,13 @@ export function criarCombate(cena,fisica) {
     if (r.ataque) {
       const a = r.ataque;
       const dados = ARMAS[a.arma] ?? COMBATE[a.tipo];
+      if(!a.som&&a.fase>=.12&&Math.abs(r.metros-s)<6){a.som=true;som.movimento(a.tipo,a.arma,r.amigo)}
       a.fase += dt/(dados.duracao ?? FISICA.ataque);
       if (!a.acertou && a.fase>=.32 && a.fase<=.61 && perto &&
           aoAlcance(r,moto,s,-a.lado,dados.alcance)) {
         a.acertou = true;
         if (moto.receberGolpe(a.lado,dados.forca)) {
-          som.golpe(a.tipo,a.arma);
+          som.golpe(a.tipo,a.arma,moto.amigo);
           if (a.arma && --r.usos===0) {
             som.quebra(a.arma);
             r.arma=null;
@@ -280,6 +281,10 @@ export function criarCombate(cena,fisica) {
       faiscas.emitir(ponto.set(moto.raspou*LIMITE_TRILHO,.57,.2),0xffb63c);
     }
     const golpe = moto.golpeAtual;
+    if(golpe&&!golpe.som&&golpe.fase>=.12){
+      golpe.som=true;
+      som.movimento(golpe.tipo,golpe.arma,moto.amigo);
+    }
     let alvo = null, melhor = Infinity;
     for (const r of rivais) {
       if (r.queda) {

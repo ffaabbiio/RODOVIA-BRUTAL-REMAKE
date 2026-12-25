@@ -34,11 +34,47 @@ const audivel=()=>corrida && !document.hidden && !mudo;
 const musicaAudivel=()=>!document.hidden && !mudo && musicaAtiva;
 const pronto=()=>audivel() && ctx?.state==='running';
 
+const volumes={musica:100,motor:85,efeitos:90,pilotos:65};
+const canais={},ativos=new Set();
+let ambiente,ultimaReacao=-1,ultimaMarcha=-1,velAnterior=0;
+for(const nome of Object.keys(volumes)){
+  const controle=document.getElementById('vol-'+nome);
+  const chave='rodoviaBrutal.volume.'+nome;
+  try{
+    const v=localStorage.getItem(chave);
+    if(v!==null&&Number.isFinite(+v))volumes[nome]=Math.max(0,Math.min(100,+v));
+  }catch{}
+  if(!controle)continue;
+  controle.value=volumes[nome];
+  const mostrar=()=>controle.nextElementSibling.textContent=controle.value+'%';
+  mostrar();
+  controle.oninput=()=>{
+    volumes[nome]=+controle.value;
+    mostrar();
+    if(nome==="efeitos"&&canais.interface)canais.interface.gain.setTargetAtTime(volumes[nome]/100,ctx.currentTime,.025);
+    if(canais[nome])canais[nome].gain.setTargetAtTime(volumes[nome]/100,ctx.currentTime,.025);
+    try{localStorage.setItem(chave,controle.value)}catch{}
+  };
+}
+document.addEventListener('click',e=>{
+  if(!ctx||mudo||document.hidden||!e.target.closest('button')||e.target.closest('#touch'))return;
+  nota(480,820,.075,.047,0,'triangle',canais.interface);
+});
+function misturar(){
+  for(const nome of [...Object.keys(volumes),'interface']){
+    const canal=canais[nome]=ctx.createGain();
+    canal.gain.value=volumes[nome==='interface'?'efeitos':nome]/100;
+    canal.connect(nome==='musica'||nome==='interface'?compressor:master);
+  }
+}
 function volume() {
   if (!ctx) return;
   const agora=ctx.currentTime;
   master.gain.setTargetAtTime(audivel() ? .72 : 0,agora,.012);
   if (!audivel()) {
+    ambiente?.(null);ultimaMarcha=-1;velAnterior=0;
+    for(const fonte of ativos)fonte.stop();
+    ativos.clear();
     geracao++;
     voz?.stop();
     voz=null;
@@ -120,7 +156,7 @@ export function liberarAudio() {
       ruido=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
       const dados=ruido.getChannelData(0);
       for(let i=0;i<dados.length;i++) dados[i]=Math.random()*2-1;
-      motor=criarMotor();
+      misturar();motor=criarMotor();ambiente=criarAmbiente();
       criarBarramentoMusica();
       volume();
     }
@@ -144,7 +180,7 @@ function criarMotor() {
   nivel.gain.value=0;
   filtro.type='lowpass';
   filtro.frequency.value=380;
-  filtro.connect(nivel).connect(master);
+  filtro.connect(nivel).connect(canais.motor);
   function camada(tipo,ganho) {
     const fonte=tipo?ctx.createOscillator():ctx.createBufferSource();
     if (tipo) fonte.type=tipo;
@@ -172,7 +208,7 @@ function curvaDistorcao(quantidade) {
 function criarBarramentoMusica() {
   musicaSaida=ctx.createGain();
   musicaSaida.gain.value=.72;
-  musicaSaida.connect(compressor);
+  musicaSaida.connect(canais.musica);
   musicaGanho=ctx.createGain();
   musicaGanho.gain.value=0;
   musicaGanho.connect(musicaSaida);
@@ -622,22 +658,101 @@ function atualizarMusica() {
 
 export function tempoAudio(escala) { pitch=.76+.24*escala; }
 
-export function atualizarMotor(moto) {
+// Cinco fontes contínuas, atualizadas a 25 Hz. Os carros compartilham uma por lado.
+function criarAmbiente(){
+  function faixa(onda,pan=0){
+    const fonte=onda?ctx.createOscillator():ctx.createBufferSource();
+    const filtro=ctx.createBiquadFilter(),g=ctx.createGain();
+    if(onda)fonte.type=onda;
+    else{fonte.buffer=ruido;fonte.loop=true}
+    filtro.type=onda?'lowpass':'bandpass';
+    filtro.Q.value=.65;
+    g.gain.value=0;
+    fonte.connect(filtro).connect(g);
+    if(pan&&ctx.createStereoPanner){
+      const p=ctx.createStereoPanner();p.pan.value=pan;
+      g.connect(p).connect(canais.efeitos);
+    }else g.connect(canais.efeitos);
+    fonte.start();
+    return (v,hz,corte=hz)=>{
+      const t=ctx.currentTime;
+      g.gain.setTargetAtTime(v,t,.065);
+      filtro.frequency.setTargetAtTime(corte,t,.09);
+      if(onda)fonte.frequency.setTargetAtTime(hz,t,.09);
+    };
+  }
+  const vento=faixa(),pneu=faixa(),chuva=faixa();
+  const lados=[-1,1].map(s=>({som:faixa('sawtooth',s*.76),s,c:null}));
+  let prox=0,buzina=0,rotor=0,agua=0;
+  return function atualizar(moto,objetos,s,clima,freando){
+    const t=ctx.currentTime;
+    if(!moto){prox=0;for(const l of lados){l.som(0,50);l.c=null}vento(0,300);pneu(0,300);chuva(0,300);return}
+    if(t<prox)return;
+    prox=t+.04;
+    const x=moto.raiz.position.x,v=Math.min(1,moto.velocidade/95);
+    const contato=moto.noAr||moto.caindo?0:v,molhado=clima.agua||0;
+    vento(.18*v*v,240+620*v);
+    pneu(contato*(.052+.11*molhado+.09*freando),740+molhado*1650+freando*800);
+    chuva((clima.chuva||0)*.063,clima.granizo?4600:2800);
+    if(molhado>.48&&contato>.28&&t>agua){
+      agua=t+1.2+Math.random()*2.8;
+      sopro(3400,610,.33,.23*molhado*v);
+    }
+    if(clima.heliAtivo&&t>rotor){
+      rotor=t+.145;
+      const k=1/(1+(clima.distHeli||0)*.052);
+      nota(87,36,.16,.23*k);sopro(480,110,.16,.32*k);
+    }
+    for(const l of lados){
+      let alvo=null,d=35;
+      for(const c of objetos){
+        if(c.atingido||c.tipo!=='carro'||(c.x-x<0?-1:1)!==l.s)continue;
+        const r=Math.abs(c.metros-s)+Math.abs(c.x-x)*.88;
+        if(r<d){alvo=c;d=r}
+      }
+      if(!alvo){l.som(0,60);l.c=null;continue}
+      const grave=alvo.alto>2,dist=alvo.metros-s,rel=moto.velocidade-alvo.velocidade;
+      const k=(1-d/35)**2;
+      const doppler=1+Math.tanh(dist*.24)*Math.max(-.26,Math.min(.26,rel/310));
+      l.som(k*(grave?.074:.043),(grave?44:73)*doppler+Math.abs(alvo.velocidade)*.68,grave?210:368);
+      if(l.c===alvo&&dist*l.d<=0&&Math.abs(rel)>8){
+        nota(1540,265,.43,.44*k,0,'ruido',canais.efeitos,l.s*.78);
+      }
+      if(d<10&&dist>0&&t>buzina&&!alvo.especial&&Math.abs(alvo.x-x)<2.5){
+        buzina=t+8+Math.random()*12;
+        const f=grave?168:349;
+        for(const h of [f,f*1.22])nota(h,h*.985,.29,.056*k,0,'triangle',canais.efeitos,l.s*.7);
+      }
+      l.c=alvo;l.d=dist;
+    }
+  };
+}
+
+const timbres={vespa:1.33,esportiva:1.19,chopper:.72,motocross:1.08,urbana:1};
+export function atualizarMotor(moto,objetos,s,clima){
   if (!pronto()) return;
   const t=ctx.currentTime, km=moto.velocidade*3.6;
   const marcha=Math.min(5,Math.floor(km/60));
-  const giro=moto.caindo ? 32+5*Math.sin(t*21) :
-    44+km*.41-marcha*15+(moto.noAr?15:0)+Math.sin(t*9)*.8;
-  motor.grave.frequency.setTargetAtTime(giro*pitch,t,.065);
-  motor.ronco.frequency.setTargetAtTime(giro*2.01*pitch,t,.065);
-  motor.filtro.frequency.setTargetAtTime(190+giro*3,t,.08);
-  const nivel=moto.caindo ? .038+.024*Math.sin(t*29) : .135;
-  motor.nivel.gain.setTargetAtTime(nivel,t,.04);
+  const freando=Number(km<velAnterior-.04),acelerando=km>velAnterior+.03;
+  velAnterior=km;
+  const tom=timbres[moto.banco.userData.modelo?.categoria]||1;
+  if(!moto.caindo&&ultimaMarcha>=0&&marcha!==ultimaMarcha){
+    nota(142,54,.081,.14,0,'triangle',canais.motor);
+    nota(1600,415,.055,.09,0,'ruido',canais.motor);
+  }
+  ultimaMarcha=moto.caindo?-1:marcha;
+  const giro=tom*(moto.caindo?33:41+km*.43-marcha*16+(moto.noAr?18:0)
+    +(acelerando?5:0)-freando*4+Math.sin(t*11)*.72);
+  motor.grave.frequency.setTargetAtTime(giro*pitch,t,.07);
+  motor.ronco.frequency.setTargetAtTime(giro*(tom<1?1.51:2.01)*pitch,t,.07);
+  motor.filtro.frequency.setTargetAtTime(165+giro*3.25+(acelerando?165:0),t,.08);
+  motor.nivel.gain.setTargetAtTime(moto.caindo?.031:acelerando?.163:freando?.084:.126,t,.05);
+  ambiente(moto,objetos,s,clima,freando);
 }
 
 // Envelope curto com varredura de frequência, tonal ou de ruído filtrado.
-function nota(hz,fim,duracao,forca,atraso=0,tipo='sine') {
-  if (!pronto()) return;
+function nota(hz,fim,duracao,forca,atraso=0,tipo='sine',canal=canais.efeitos,pan=0) {
+  if (!ctx||mudo||document.hidden||ctx.state!=='running'||!canal||(!corrida&&canal!==canais.interface)||ativos.size>=28||forca<=0)return;
   const t=ctx.currentTime+atraso, d=duracao/pitch;
   const g=ctx.createGain();
   const fonte=tipo==='ruido'?ctx.createBufferSource():ctx.createOscillator();
@@ -660,52 +775,86 @@ function nota(hz,fim,duracao,forca,atraso=0,tipo='sine') {
   g.gain.setValueAtTime(0,t);
   g.gain.linearRampToValueAtTime(forca,t+.004);
   g.gain.exponentialRampToValueAtTime(.0001,t+d);
-  g.connect(master);
+  if(pan&&ctx.createStereoPanner){
+    const p=ctx.createStereoPanner();p.pan.value=pan;
+    g.connect(p).connect(canal);
+  }else g.connect(canal);
+  ativos.add(fonte);fonte.onended=()=>ativos.delete(fonte);
   fonte.start(t);
   fonte.stop(t+d+.01);
 }
 const sopro=(hz,fim,d,v,a)=>nota(hz,fim,d,v,a,'ruido');
-export function somEvento(tipo){
+export function somEvento(tipo,dist=0){
+  const k=1/(1+Math.abs(dist)*.034);
   if(tipo==='roubo'){
-    nota(88,285,1.2,.115,0,'sawtooth');
-    nota(150,414,1.35,.07,.21,'triangle');
-    sopro(780,185,.36,.26);
+    nota(88,285,1.2,.115*k,0,'sawtooth');
+    nota(150,414,1.35,.07*k,.21,'triangle');
+    sopro(780,185,.36,.26*k);
   }else if(tipo==='abducao'){
-    nota(154,988,1.65,.16);
-    nota(238,1460,1.75,.12,.08,'triangle');
-    nota(560,1290,.61,.09,.62);
+    nota(154,988,1.65,.16*k);
+    nota(238,1460,1.75,.12*k,.08,'triangle');
+    nota(560,1290,.61,.09*k,.62);
   }else if(tipo==='raio'){
-    sopro(5400,780,.22,.8);
-    nota(420,67,.29,.21,0,'triangle');
-    trovao(.86);
+    sopro(5400,780,.22,.8*k);
+    nota(420,67,.29,.21*k,0,'triangle');
+    trovao(.86*k,.13+Math.abs(dist)/343);
   }else{
-    sopro(970,210,.12,.42);
-    nota(134,47,.16,.22,.01,'triangle');
+    sopro(970,210,.12,.42*k);
+    nota(134,47,.16,.22*k,.01,'triangle');
   }
 }
-export function trovao(forca){
+export function trovao(forca,atraso=0){
   // Estalo inicial e reverberações graves no mesmo canal dos demais efeitos.
-  sopro(1750,270,.33,.59*forca);
-  sopro(390,74,2.8,1.34*forca,.04);
-  sopro(210,62,3.3,1.12*forca,.29);
-  sopro(156,54,2.4,.78*forca,.73);
+  sopro(1750,270,.33,.59*forca,atraso);
+  sopro(390,74,2.8,1.34*forca,atraso+.04);
+  sopro(210,62,3.3,1.12*forca,atraso+.29);
+  sopro(156,54,2.4,.78*forca,atraso+.73);
 }
-export function sirene(agudo,volume){
-  nota(agudo?1020:570,agudo?570:1020,.43,.085*volume,0,'triangle');
+export function sirene(agudo,volume,dx=0){
+  if(volume<.02)return;
+  const pan=Math.tanh(dx/4)*.75;
+  const inicio=agudo?1020:570,fim=agudo?570:1020;
+  nota(inicio,fim,.48,.092*volume,0,'triangle',canais.efeitos,pan);
+  nota(inicio*1.49,fim*1.49,.4,.028*volume*volume,.03,'sine',canais.efeitos,pan);
 }
 export function sinal(vai) {
   const f=vai?1046:523;
+  if(vai)nota(1568,1568,.37,.085,.045);
   nota(f,f,vai ? .46 : .18,.16,0,'triangle');
 }
-export function coleta() {
-  [523,784,1046].forEach((f,i)=>nota(f,f,.21,.2,i*.055,'triangle'));
+const sinais={velocidade:[330,660,1320],colete:[247,370,494],capacete:[880,1175],reparo:[523,659,784,1046],adrenalina:[196,392,294,588]};
+export function coleta(tipo) {
+  if(tipo==='velocidade')sopro(320,3200,.68,.38);
+  if(tipo==='adrenalina'){nota(96,44,.24,.32);nota(86,42,.18,.24,.22)}
+  (sinais[tipo]||[523,784,1046]).forEach((f,i)=>nota(f,f,.21,.2,i*.055,'triangle'));
 }
 export function pouso() {
   nota(139,46,.18,.48);
   sopro(1300,230,.13,.46);
 }
 function metal(arma) { return arma==='chave'||arma==='cabra'; }
-export function golpe(tipo,arma) {
+export function movimento(tipo,arma,amigo){
+  const chute=tipo==='chute';
+  sopro(arma?3400:chute?1600:2300,360,arma?.25:chute?.2:.12,.28);
+  if(Math.random()<.32)reacao(amigo,'esforco');
+}
+function reacao(amigo,tipo,k=1){
+  if(!pronto()||ctx.currentTime-ultimaReacao<(tipo==='queda'?.32:1.25))return;
+  ultimaReacao=ctx.currentTime;
+  const robo=amigo?.id==='marcelo',queda=tipo==='queda',d=queda?.49:.19;
+  const f=(queda?218:tipo==='dor'?158:114)*(.88+Math.random()*.24);
+  const som=(a,b,v,onda,delay=0)=>nota(a,b,d,v*k,delay,onda,canais.pilotos);
+  if(robo){
+    som(830,125,.097,'square');som(1490,410,.082,'triangle',.072);
+    som(6500,900,.31,'ruido');
+  }else{
+    som(f,f*.56,.12,'triangle');som(f*2.02,f*1.17,.048,'sine');
+    som(950,310,.29,'ruido',.016);
+  }
+}
+export function golpe(tipo,arma,amigo) {
+  reacao(amigo,'dor');
+  if(arma)nota(({bastao:292,caibro:162,chave:1830,cabra:874})[arma]||380,123,.21,.18,0,'triangle');
   if (arma) {
     nota(160,49,.23,.48);
     if (metal(arma)) {
@@ -731,16 +880,20 @@ export function quebra(arma) {
     sopro(metal(arma)?5500:2400,450,.1,.55,t);
   }
 }
-export function batida(leve=false) {
+export function batida(leve=false,k=1,tipo="carro") {
   if (!pronto() || ctx.currentTime-ultimaBatida<.18) return;
   ultimaBatida=ctx.currentTime;
-  if (!leve) {
-    nota(178,36,.48,.82);
-    sopro(2900,200,.5,.93);
-    nota(505,166,.25,.32,.045,'triangle');
+  if(tipo==='trilho'){
+    sopro(3900,520,.88,.74*k);
+    nota(1180,495,.52,.12*k,0,'sawtooth');
+  }else if (!leve) {
+    if(tipo==='carro'&&k>.58)for(let i=0;i<4;i++)nota(4100-i*415,1640,.18,.085*k,.055+i*.032);
+    nota(178,36,.48,.82*k);
+    sopro(2900,200,.5,.93*k);
+    nota(505,166,.25,.32*k,.045,'triangle');
   }
-  sopro(3200,950,leve ? .29 : .87,.45,.04);
-  nota(1420,870,.38,.06,.08);
+  sopro(3200,950,leve ? .29 : .87,.45*k,.04);
+  nota(1420,870,.38,.06*k,.08);
 }
 
 // Só carrega cada arquivo uma vez. Falhas de rede ou MP3 inválidos viram silêncio.
@@ -758,18 +911,22 @@ export async function tocarGritoAmigo(amigo) {
       ctx.currentTime<proximaVoz) return;
   const fonte=ctx.createBufferSource();
   fonte.buffer=buffer;
-  fonte.connect(master);
+  fonte.connect(canais.pilotos);
   fonte.onended=()=>{if (voz===fonte) voz=null;};
   voz=fonte;
   proximaVoz=ctx.currentTime+1.6;
   fonte.start(0,0,Math.min(4,buffer.duration));
 }
-export function queda(amigo,colisao) {
+export function queda(amigo,colisao,tipo,velocidade=40,dist=0) {
   if (!pronto()) return;
-  if (colisao) batida();
-  else pouso();
-  nota(110,38,.32,.37,.44);
-  sopro(710,170,.36,.45,.44);
+  if(dist>42)return;
+  const k=Math.min(1.12,.33+Math.abs(velocidade)/93)/(1+dist*.09);
+  reacao(amigo,'queda',k);
+  sopro(1800,260,1.35,.52*k,.18);
+  if (colisao) batida(false,k,tipo);
+  else nota(128,46,.17,.37*k);
+  nota(110,38,.32,.37*k,.44);
+  sopro(710,170,.36,.45*k,.44);
   tocarGritoAmigo(amigo);
 }
 export function tachao(forca = 1) {

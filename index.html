@@ -5,47 +5,48 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#251b45">
   <title>Rodovia Brutal</title>
-  <link rel="stylesheet" href="./style.css?v=64">
+  <link rel="stylesheet" href="./style.css?v=80">
   <link rel="icon" href="data:,">
   <script type="importmap">
     {
       "imports": {
         "./js/texturasCenario.js": "./js/texturasCenario.js?v=69",
         "./js/bonus.js": "./js/bonus.js?v=68",
-        "./js/ocorrencias.js": "./js/ocorrencias.js?v=56",
-        "./js/estados.js": "./js/estados.js?v=74",
+        "./js/ocorrencias.js": "./js/ocorrencias.js?v=80",
+        "./js/estados.js": "./js/estados.js?v=79",
         "./js/capivara.js": "./js/capivara.js?v=62",
-        "./js/eventosEstado.js": "./js/eventosEstado.js?v=63",
-        "./js/roubo.js": "./js/roubo.js?v=63",
-        "./js/serraSC.js": "./js/serraSC.js?v=70",
-        "./js/main.js": "./js/main.js?v=75",
+        "./js/eventosEstado.js": "./js/eventosEstado.js?v=80",
+        "./js/roubo.js": "./js/roubo.js?v=80",
+        "./js/serraSC.js": "./js/serraSC.js?v=76",
+        "./js/main.js": "./js/main.js?v=80",
         "./js/config.js": "./js/config.js?v=69",
-        "./js/combate.js": "./js/combate.js?v=63",
+        "./js/combate.js": "./js/combate.js?v=80",
         "./js/rivais.js": "./js/rivais.js?v=70",
-        "./js/moto.js": "./js/moto.js?v=72",
-        "./js/transito.js": "./js/transito.js?v=70",
-        "./js/estrada.js": "./js/estrada.js?v=70",
+        "./js/moto.js": "./js/moto.js?v=80",
+        "./js/transito.js": "./js/transito.js?v=76",
+        "./js/estrada.js": "./js/estrada.js?v=78",
+        "./js/frota.js": "./js/frota.js?v=79",
         "./js/controles.js": "./js/controles.js?v=32",
         "./js/personagem.js": "./js/personagem.js?v=45",
-        "./js/ui.js": "./js/ui.js?v=57",
-        "./js/ceu.js": "./js/ceu.js?v=70",
+        "./js/ui.js": "./js/ui.js?v=80",
+        "./js/ceu.js": "./js/ceu.js?v=76",
         "./js/armas.js": "./js/armas.js?v=44",
         "./js/efeitos.js": "./js/efeitos.js?v=39",
         "./js/ragdoll.js": "./js/ragdoll.js?v=62",
         "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js",
-        "./js/audio.js": "./js/audio.js?v=73",
+        "./js/audio.js": "./js/audio.js?v=80",
         "./js/placar.js": "./js/placar.js?v=31",
         "./js/qualidade.js": "./js/qualidade.js?v=31",
-        "./js/entorno.js": "./js/entorno.js?v=71",
-        "./js/materiais.js": "./js/materiais.js?v=49",
+        "./js/entorno.js": "./js/entorno.js?v=76",
+        "./js/materiais.js": "./js/materiais.js?v=76",
         "./js/movimento.js": "./js/movimento.js?v=31",
         "./js/particulas.js": "./js/particulas.js?v=31",
-        "./js/posprocessamento.js": "./js/posprocessamento.js?v=49",
+        "./js/posprocessamento.js": "./js/posprocessamento.js?v=76",
         "./js/sombras.js": "./js/sombras.js?v=31",
         "./js/estudio.js": "./js/estudio.js?v=31",
-        "./js/carros.js": "./js/carros.js?v=54",
+        "./js/carros.js": "./js/carros.js?v=77",
         "./js/defensa.js": "./js/defensa.js?v=31",
-        "./js/tempo.js": "./js/tempo.js?v=57",
+        "./js/tempo.js": "./js/tempo.js?v=80",
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
       }
@@ -163,6 +164,12 @@
       <div class="preferencias"><button id="grafPausa" class="graficos"></button>
       <button id="climaPausa" type="button"></button></div>
       <button id="gorePausa" type="button"></button>
+      <div id="mix" role="group" aria-label="Volumes">
+        <label>Música<input type="range" min="0" max="100" step="1" id="vol-musica" aria-label="Música"><output></output></label>
+        <label>Motor<input type="range" min="0" max="100" step="1" id="vol-motor" aria-label="Motor"><output></output></label>
+        <label>Efeitos<input type="range" min="0" max="100" step="1" id="vol-efeitos" aria-label="Efeitos"><output></output></label>
+        <label>Pilotos<input type="range" min="0" max="100" step="1" id="vol-pilotos" aria-label="Pilotos"><output></output></label>
+      </div>
       <button id="voltar">CONTINUAR</button>
       <button id="sair">VOLTAR AO MENU INICIAL</button>
     </section>

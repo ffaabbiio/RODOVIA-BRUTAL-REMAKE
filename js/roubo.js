@@ -86,7 +86,7 @@ export function criarRoubo(cena,combate){
         if(Math.abs(via+desvio)>faixa)via=0;
         combate.atingirRival(r,'roubo',s,estrada,-lado);
         r.placa.sprite.visible=false;
-        somEvento('roubo');
+        somEvento('roubo',r.metros-s);
         if(!jogador.poderes.aviso)jogador.aviso('ROUBARAM A MOTO DE '+r.amigo.nome.toUpperCase()+'!');
       }
     }

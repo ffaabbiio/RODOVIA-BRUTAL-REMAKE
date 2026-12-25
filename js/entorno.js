@@ -1,6 +1,26 @@
 import * as T from 'three';
 import { nivel } from './qualidade.js';
-import { obterFachadaSP, obterSpriteVegetacao } from './texturasCenario.js';
+import { obterFachadaSP } from './texturasCenario.js';
+import { folhagem, texturaVegetacao, tomFolha } from './serraSC.js';
+import { alturaSolo } from './estados.js';
+
+// Sete lâminas por touceira, com raízes escuras e pontas mais claras.
+function capim() {
+  const pos = [], cores = [];
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4, x = Math.cos(a), z = Math.sin(a);
+    const raio = .16 + .046 * i;
+    pos.push(.075*x-.052*z, 0, .075*z+.052*x,
+             .075*x+.052*z, 0, .075*z-.052*x,
+             raio*x, 1-.074*i, raio*z);
+    cores.push(.052,.089,.031, .052,.089,.031, .38,.49,.122);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(cores,3));
+  g.computeVertexNormals();
+  return g;
+}
 
 export function criarEntorno(cena, margem) {
   const escuro = { value: 0 };
@@ -43,18 +63,15 @@ export function criarEntorno(cena, margem) {
     bumpMap: fachPBR.bumpMap,
     bumpScale: 0.08
   }), 96);
-  const arvores = lote(new T.PlaneGeometry(), new T.MeshStandardMaterial({
-    map: obterSpriteVegetacao('copaMG'),
-    alphaTest: 0.42,
-    side: T.DoubleSide,
-    roughness: 0.86,
-    metalness: 0
-  }), 280);
-  const mato = lote(new T.ConeGeometry(0.14, 1, 5), new T.MeshStandardMaterial({
-    color: 0x698234,
-    roughness: 0.92,
-    metalness: 0
-  }), 1300);
+  function vegetacao(nome) {
+    const m = folhagem(texturaVegetacao(nome));
+    return lote(m.geometry, m.material, 96);
+  }
+  const arvores = vegetacao('copa'), bosque = vegetacao('bosque');
+  const arbustos = vegetacao('arbusto');
+  const mato = lote(capim(), new T.MeshLambertMaterial({
+    vertexColors: true, side: T.DoubleSide
+  }), 400);
   const halos = lote(new T.PlaneGeometry(4, 4), new T.ShaderMaterial({
     uniforms: { escuro },
     transparent: true,
@@ -68,18 +85,18 @@ export function criarEntorno(cena, margem) {
     color: new T.Color(4.5, 0.14, 0.04)
   }), 180);
 
-  const todos = [predios, torres, arvores, mato, halos, balizas];
+  const todos = [predios, torres, arvores, bosque, arbustos, mato, halos, balizas];
   const coresTorre = [0xcfd2cc, 0xa8b2ba, 0x7ca2bc, 0x8fb0c4];
   const o = new T.Object3D(), corAux = new T.Color();
   function colocar(l, x, y, z, w, h, d, a = 0, cor = null) {
     if (l.count >= l.instanceMatrix.count) return;
     const idx = l.count++;
     o.position.set(x, y, z);
-    o.rotation.set(0, 0, a);
+    o.rotation.set(0, a, 0);
     o.scale.set(w, h, d);
     o.updateMatrix();
     l.setMatrixAt(idx, o.matrix);
-    if (cor !== null) l.setColorAt(idx, corAux.setHex(cor));
+    if (cor !== null) l.setColorAt(idx, cor.isColor ? cor : corAux.setHex(cor));
   }
 
   return (s, trechos, noite, abertura, uf) => {
@@ -118,29 +135,26 @@ export function criarEntorno(cena, margem) {
         if (noite > 0.01 && (i % 12 + (l === 1 ? 1 : 0)) % 3 === 0) {
           colocar(halos, x + l * (margem - 0.9), y + 7.28, z + 0.22, 1, 1, 1);
         }
-        if (uf === 'MG') {
-          const h = 6 + 7 * r;
-          if ((trecho + (l > 0 ? 1 : 0)) % 2 === 0) {
-            colocar(arvores, x + l * (20 + r * 9), y + h * 0.45, z, h, h, 1);
+        const pasto = uf === 'MG';
+        if (pasto || uf === 'SP') {
+          if (!pasto || (trecho + (l > 0 ? 1 : 0)) % 2 === 0) {
+            const h = pasto ? 8 + 7*r : 6.8 + 5*r;
+            const w = h * (.82 + .36*r2);
+            const dist = pasto ? 20+r*9 : 14.2+r*4.5;
+            colocar(r2 > .6 ? arvores : bosque, x+l*dist,
+              y+alturaSolo(uf,trecho*12,l,dist)-.22, z, w,h,w, -l*(.21+.39*r), tomFolha(trecho+l));
           }
-          if (z > -84) {
-            for (let k = 0; k < 2; k++) {
-              const a = 2.0 + Math.sin(k * 2 + trecho);
-              colocar(arvores, x + l * (margem + 2.8 + k * 0.8), y + a * 0.42, z + 5 * k - 3, a * 1.3, a, 1);
-            }
-            for (let j = 0; j < 6 + 4 * nivel; j++) {
-              const v = Math.sin(j * 74 + trecho * 51);
-              colocar(mato, x + l * (margem + 1.2 + v * 0.53), y + 0.11, z + 5.9 * Math.cos(j * 32 + trecho), 1, 0.41 + v * 0.18, 1, v * 0.65);
-            }
+          if (z > -84 && r > .22) {
+            const h = 1.4 + 1.5*r2;
+            colocar(arbustos, x+l*(margem+2.7+r), y-.19, z, h*1.6,h,h, -l*.47, tomFolha(trecho-l));
           }
-        } else if (uf === 'SP') {
-          const h = 5.5 + 4.5 * r;
-          colocar(arvores, x + l * (14.2 + r * 4.5), y + h * 0.44, z, h * 1.15, h, 1);
-          if (z > -90) {
-            for (let j = 0; j < 5 + 3 * nivel; j++) {
-              const v = Math.sin(j * 61 + trecho * 37 + l * 13);
-              colocar(mato, x + l * (margem + 2.3 + v * 0.9), y + 0.14, z + 5.6 * Math.cos(j * 29 + trecho), 1.15, 0.52 + v * 0.22, 1.15, v * 0.5);
-            }
+        }
+        if (z > -84 && (pasto || uf === 'SP' || uf === 'PR')) {
+          for (let j = 0; j < 6 + 4*nivel; j++) {
+            const v = Math.sin(j*61 + trecho*37 + l*13);
+            const w = .78 + .32*r2;
+            colocar(mato, x+l*(margem+1.85+v*.84), y-.13, z+5.6*Math.cos(j*29+trecho),
+              w,.53+v*.21,w,v*3, tomFolha(trecho+j));
           }
         }
       }

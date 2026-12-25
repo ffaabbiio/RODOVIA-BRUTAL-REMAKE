@@ -289,7 +289,7 @@ export async function criarMoto(cor = vermelho,modelo) {
     poderes.aviso=1.35;
   }
   function coletarBonus(tipo){
-    coleta();
+    coleta(tipo);
     switch(tipo){
       case 'velocidade': poderes.boost=5;aviso('VELOCIDADE +35%');break;
       case 'colete': poderes.capacete=false;poderes.colete=3;aviso('COLETE EQUIPADO');break;

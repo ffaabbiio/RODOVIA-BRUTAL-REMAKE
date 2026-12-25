@@ -440,3 +440,16 @@ meter::-moz-meter-bar { background:var(--ouro); }
 @media(max-height:460px){#poderes{gap:2px}#poderes b{padding:2px 5px}}
 #ocorrencia{position:absolute;bottom:13%;left:50%;transform:translateX(-50%);color:white;background:#08142ee6;border-left:4px solid #238aff;border-right:4px solid #ff3636;padding:5px 10px;white-space:nowrap;pointer-events:none;font:italic 900 clamp(10px,1.2vw,15px) Arial,sans-serif;letter-spacing:.04em}
 #marco{max-width:94vw;box-sizing:border-box;white-space:normal;text-align:center;font-size:clamp(11px,1.55vw,22px);width:max-content} @media(max-width:960px){#marco{top:max(76px,19vh);font-size:clamp(10px,2.7vw,15px);padding:.36em .65em} #nv{font-size:10px;padding:3px}}
+
+#menu:not(.final,.placar){overflow-y:auto;align-items:safe center}
+#menu:not(.final,.placar),#menu:not(.final,.placar) section{touch-action:pan-y}
+#menu.final #mix,#menu.placar #mix{display:none}
+#mix{display:grid;gap:2px 16px;margin-top:13px;border-block:1px solid #8cb7db40;padding:5px 0}
+#mix label{display:grid;grid-template-columns:55px 1fr 39px;gap:6px;align-items:center;text-align:left;color:#e4f2ff;font:700 13px Arial,sans-serif}
+#mix input{width:100%;height:30px;margin:0;accent-color:#50f2cb;cursor:pointer;min-width:0}
+#mix output{color:#75f5db;text-align:right;font-variant-numeric:tabular-nums}
+#mix input.foco{outline:2px solid #ffca42;border-radius:6px}
+@media(max-height:550px) and (min-width:550px){
+ #menu:not(.final,.placar) section{width:min(76vw,520px)}
+ #mix{grid-template-columns:1fr 1fr;margin-top:9px}
+}

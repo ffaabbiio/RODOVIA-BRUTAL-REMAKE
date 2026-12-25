@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {nivel,ajustarMapa} from './qualidade.js';
+import {PISTA} from './config.js';
 
 // A divisão por cor é feita depois da leitura do atlas e das cores por vértice.
 // Vários GLBs têm um único material para motor, tanque e assento.
@@ -77,6 +78,8 @@ function relevoAsfalto(){
 }
 
 export function pavimento(m,faixas){
+  const meiaPista=PISTA.faixas*PISTA.larguraFaixa/2;
+  const largura=2*(meiaPista+PISTA.acostamento);
   ajustarMapa(faixas);
   const loader=new T.TextureLoader();
   function mapa(nome,srgb=false){
@@ -96,18 +99,40 @@ export function pavimento(m,faixas){
     s.uniforms.faixas={value:faixas};
     s.uniforms.agua=agua;
     s.uniforms.relevoPista={value:relevo};
+    // Desalinhe as fissuras entre faixas mantendo cor, relevo e brilho juntos.
+    // A sinalização continua nas coordenadas originais da rodovia.
+    s.vertexShader='varying vec2 uvRodovia;\n'+s.vertexShader.replace('#include <uv_vertex>',`
+      #include <uv_vertex>
+      uvRodovia=vMapUv/vec2(3.,2.6);
+      float atraso=.37*vMapUv.x;
+      vMapUv.y+=atraso;
+      vNormalMapUv.y+=atraso;
+      vRoughnessMapUv.y+=atraso;
+      vAoMapUv.y+=atraso;
+    `);
+    s.fragmentShader='varying vec2 uvRodovia;\n'+s.fragmentShader;
     s.fragmentShader='uniform float agua;uniform sampler2D faixas,relevoPista;\n'+s.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      vec2 pista=vMapUv/vec2(3.,2.6);
+      vec2 pista=uvRodovia;
       vec4 marcas=texture2D(faixas,pista);
-      float remendo=texture2D(map,vMapUv*.287+vec2(.4,.24)).r;
-      diffuseColor.rgb*=vec3(.63,.67,.74)*(.69+remendo*2.8);
+      // Um ciclo em dez trechos mantém as marcas alinhadas ao reciclar a malha.
+      vec2 localPista=pista*vec2(.24,.1);
+      float manchas=texture2D(relevoPista,localPista).r;
+      float remendo=texture2D(map,pista*vec2(1.17,.8)+vec2(.4,.24)).r;
+      float agregado=diffuseColor.r;
+      float lateral=abs(pista.x-.5)*${largura.toFixed(4)};
+      float acostamento=smoothstep(${(meiaPista-.1).toFixed(4)},${(meiaPista+.7).toFixed(4)},lateral);
+      float eixoFaixa=abs(mod(lateral,${PISTA.larguraFaixa.toFixed(4)})-${(PISTA.larguraFaixa/2).toFixed(4)});
+      // Faixas de rodagem polidas e poeira mineral na borda.
+      float trilha=1.-smoothstep(.09,.55,abs(eixoFaixa-.84+.14*(manchas-.5)));
+      trilha*=(1.-acostamento)*(.48+.52*manchas);
+      diffuseColor.rgb*=vec3(.68,.69,.74)*(.74+min(.46,remendo*2.1)+.17*(manchas-.5)-.16*trilha);
+      diffuseColor.rgb+=vec3(.057,.041,.024)*acostamento*(.3+manchas);
       float umidade=smoothstep(.08,.94,agua);
       float molhado=umidade*(.55+.45*smoothstep(.05,.15,remendo));
       float poca=0.;
       if(agua>.23){
-        vec2 localPista=pista*vec2(.24,.1);
-        float fundo=.65*texture2D(relevoPista,localPista).r
+        float fundo=.65*manchas
                    +.24*texture2D(relevoPista,localPista*3.).r
                    +.11*texture2D(relevoPista,localPista*9.).r;
         float nivelAgua=smoothstep(.23,.98,agua);
@@ -116,11 +141,14 @@ export function pavimento(m,faixas){
         poca*=smoothstep(.017,.069,min(pista.x,1.-pista.x));
       }
       diffuseColor.rgb*=1.-.52*molhado;
-      diffuseColor.rgb=mix(diffuseColor.rgb,marcas.rgb,marcas.a);
+      // Conserva a granulação do asfalto sob a tinta e realça o desgaste nos poros.
+      float desgaste=(1.-smoothstep(.012,.094,agregado))*(.11+.18*manchas);
+      marcas.rgb*=.91+min(.18,agregado*.77)-.18*molhado;
+      diffuseColor.rgb=mix(diffuseColor.rgb,marcas.rgb,marcas.a*(1.-desgaste));
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor+.18*remendo-.1*marcas.a,.79,.99);
-      roughnessFactor=mix(roughnessFactor,.54,molhado);
+      roughnessFactor=clamp(roughnessFactor+.105+.18*remendo-.08*marcas.a-.095*trilha,.79,.99);
+      roughnessFactor=mix(roughnessFactor,.56-.10*trilha,molhado);
       roughnessFactor=mix(roughnessFactor,.13,poca);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>

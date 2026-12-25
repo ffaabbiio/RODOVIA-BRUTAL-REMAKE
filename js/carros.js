@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {formas,sombra} from './formas.js';
 
 // Perfis longitudinais em metros. A frente fica no sentido -Z.
@@ -174,6 +176,102 @@ const frota=[
   ['Ônibus',2.51,10.6,3.28,0x087d88],
   ['Carreta',2.56,14.6,3.92,0x234d92]
 ];
+// Os dois sentidos compartilham geometria, mapa de cor e materiais.
+// Perfil da tampa entre as lanternas. As bordas retornam para dentro
+// da carroceria, cobrindo o antigo rebaixo e o emblema do atlas.
+function tampaF250(){
+  const linhas=[
+    [.772,2.77,0x14232b],[.787,2.799,0x1c303a],[.809,2.796,0x294654],
+    [.91,2.789,0x2a4858],[1.17,2.782,0x496777],[1.28,2.76,0x64818e],
+    [1.314,2.744,0x718d99],[1.33,2.699,0x75909b]
+  ];
+  const xs=[-.835,-.818,-.8,-.68,0,.68,.8,.818,.835];
+  const pontos=[],indices=[],cores=[];
+  for(const [y,z,tom] of linhas){
+    for(const x of xs){
+      const i=pontos.length/3, borda=Math.abs(x)>.81;
+      const recuo=Math.abs(x)>.83 ? .085 : borda ? .01 : 0;
+      pontos.push(x,y,z-.032*x*x-recuo);
+      new T.Color(borda?0x172c36:tom).toArray(cores,i*3);
+      if(i>=xs.length && i%xs.length){
+        const a=i-xs.length;
+        indices.push(a-1,a,i,i,i-1,a-1);
+      }
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(pontos,3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  // formas.incluir aplica a cor por peça, por isso mesclamos o painel depois.
+  g.setAttribute('color',new T.Float32BufferAttribute(cores,3));
+  return g.toNonIndexed();
+}
+let cargaF250;
+function carregarF250(luzes){
+  return cargaF250??=new GLTFLoader().loadAsync(new URL('../assets/f250.glb',import.meta.url).href).then(({scene})=>{
+    const perto=scene.getObjectByName('Detalhe'), longe=scene.getObjectByName('Distante');
+    const tinta=perto.material;
+    tinta.roughness=.33;
+    tinta.metalness=.32;
+    // O GLB usa um único atlas. Reduza o brilho na borracha escura
+    // e dê mais reflexo ao cromado sem separar o modelo em submalhas.
+    tinta.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',`
+        #include <metalnessmap_fragment>
+        float valor = max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));
+        float borracha = 1.0-smoothstep(.008,.065,valor);
+        float metal = smoothstep(.35,.8,valor);
+        roughnessFactor = mix(.33-.12*metal,.83,borracha);
+        metalnessFactor = (.32+.34*metal)*(1.0-borracha);
+      `);
+    };
+    for(const m of [perto,longe]){
+      m.material=tinta;
+      // Frente original em +Z. Centralização longitudinal e pneus no piso.
+      m.geometry.rotateY(Math.PI).translate(0,.202,-.00575).scale(5.4,5.08,6.02);
+      m.geometry.computeBoundingSphere();
+    }
+    const led=formas(),stop=formas(),frisos=formas();
+    for(const s of [-1,1]){
+      const x=s*.905;
+      led.caixa(0xbf0e16,x,1.045,2.742,.126,.294,.048);
+      led.caixa(0xff9c21,x,1.208,2.742,.126,.055,.05);
+      led.caixa(0xffe7cf,x,1.013,2.746,.126,.035,.05);
+      stop.caixa(0xff1318,x,1.113,2.77,.126,.101,.018);
+      led.caixa(0xe3f4ff,s*.754,.937,-2.59,.263,.078,.048);
+      led.caixa(0xffb234,s*.901,.93,-2.56,.045,.091,.041);
+      led.caixa(0xb9d9eb,s*.754,.837,-2.585,.25,.026,.046);
+    }
+    stop.caixa(0xff1516,0,1.305,2.766,.232,.034,.019);
+    frisos.caixa(grafite,0,.696,2.818,.488,.163,.048);
+    frisos.caixa(0xf4f3ea,0,.696,2.845,.45,.137,.012);
+    frisos.caixa(0x124a99,0,.747,2.853,.45,.029,.006);
+    for(let j=-3;j<=3;j++)frisos.caixa(grafite,j*.055,.678,2.853,.028,.057,.006);
+    for(let j=0;j<3;j++)frisos.caixa(liga,0,.865+j*.086,-2.65,.94,.018,.018);
+    const detalhes=frisos.malha(acabamento);
+    detalhes.geometry=mergeGeometries([detalhes.geometry,tampaF250()]);
+    return {perto,longe,led:led.malha(luzes),stop:stop.malha(luzFreio),frisos:detalhes};
+  });
+}
+
+function equiparF250(g,luzes){
+  carregarF250(luzes).then(({perto,longe,led,stop,frisos})=>{
+    // Preserve os objetos registrados pelo trânsito, inclusive o estado de frenagem.
+    const [alto,baixo,farol,,seta,freio]=g.children;
+    for(const [alvo,fonte] of [[alto,perto],[baixo,longe],[farol,led],[freio,stop]]){
+      alvo.geometry.dispose();
+      alvo.geometry=fonte.geometry;
+      alvo.material=fonte.material;
+    }
+    g.add(frisos.clone());
+    seta.scale.set(.56,.84,1);
+    seta.userData.afastamento=.905;
+    seta.position.set(Math.sign(seta.position.x)*.905,1.208,2.781);
+    g.name='F-250';
+  }).catch(erro=>console.warn('Picape padrão mantida. Falha ao carregar a F-250.',erro));
+}
+
 export function criarUtilitario(i,luzes){
   const [nome,l,p,h,cor]=frota[i],w=l/2,z=p/2;
   const pesado=i>=2,bus=i===3,carga=i===2||i===4;
@@ -244,5 +342,6 @@ export function criarUtilitario(i,luzes){
   g.name=nome;
   g.userData={w,z,h};
   g.add(montar(true),longe,led.malha(luzes),sombra(l*1.74,p+2.4),seta,freio);
+  if(i===0)equiparF250(g,luzes);
   return g;
 }
