@@ -76,7 +76,7 @@ export const MOTOS = [
   ['street', 'esportiva'], ['bros', 'motocross'], ['chopper', 'chopper'],
   ['Titan 160', 'urbana'], ['crf450', 'motocross'], ['cruiser', 'chopper', -6],
   ['king', 'urbana'], ['mota', 'esportiva'], ['Moto-Cruiser', 'chopper', 5],
-  ['vespa', 'vespa'], ['Police', 'urbana', -4], ['rx115', 'urbana'],
+  ['vespa', 'vespa'], ['Police', 'urbana', -4], ['Rusty', 'urbana'],
   ['shuriken', 'esportiva', 5], ['sport', 'urbana'], ['apocaliptica', 'chopper', -12],
   ['velha', 'urbana'], ['dt', 'motocross'], ['ossada', 'chopper', -5], ['ya-1', 'urbana']
 ].map(([nome,categoria,ajusteTronco=0]) => ({
