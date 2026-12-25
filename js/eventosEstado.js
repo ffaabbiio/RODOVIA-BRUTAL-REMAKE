@@ -196,6 +196,7 @@ export function criarEventosEstado(cena,camera,combate){
     faiscas.atualizar(dt);
     switch(tema){
       case ESTADOS.PARANA:return; // A estrada controla a travessia da capivara.
+      case ESTADOS.NOVA_YORK:return; // Clima natalino leve, sem evento contra rivais.
 
     }
     if(!alvo){

@@ -196,7 +196,7 @@ export function criarTempo(cena,sol,ambiente,recorte){
         restante=[26,11,23,14][etapa]+5*Math.sin(performance.now()*.00031);
       }
     }
-    const padrao=uf==='PR'?1:uf==='SC'||uf==='SP'?3:uf==='MG'?2:ciclo[etapa];
+    const padrao=uf==='PR'?1:uf==='SC'||uf==='SP'||uf==='NY'?3:uf==='MG'?2:ciclo[etapa];
     const alvo=modo||padrao;
     cena.userData.granizo=uf==='SC'&&(!modo||modo===1);
     const taxa=modo?1.6:1.18;

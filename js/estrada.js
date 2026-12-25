@@ -10,7 +10,7 @@ import {pavimento} from './materiais.js';
 import {nivel as qualidade,ajustarMapa} from './qualidade.js';
 import {criarEntorno} from './entorno.js';
 import * as T from 'three';
-import { PISTA as P, ARMAS, COMBATE, RAMPA, NIVEIS_DIFICULDADE, velocidadeBase } from './config.js';
+import { PISTA as P, ARMAS, COMBATE, RAMPA, RAMPA_ALTA, tempoAteTeto, NIVEIS_DIFICULDADE, velocidadeBase } from './config.js';
 import { criarColetavel } from './armas.js';
 import { formas, sombra } from './formas.js';
 
@@ -261,8 +261,8 @@ function paisagem(i) {
   return grupo;
 }
 
-function criarRampa() {
-  const f=formas(), luz=formas(), {largura:l,tamanho:t,altura:h}=RAMPA;
+function criarRampa(alta) {
+  const f=formas(), luz=formas(), {largura:l,tamanho:t,altura:h}=alta?RAMPA_ALTA:RAMPA;
   const ang=Math.atan2(h,t);
   // A origem é a borda de saída. O início da chapa toca o asfalto.
   f.caixa(0x414758,0,h/2-.051,t/2,l,.12,Math.hypot(h,t),ang);
@@ -270,14 +270,14 @@ function criarRampa() {
   for (const lado of [-1,1]) {
     const x=lado*(l/2-.17);
     f.caixa(0x12121a,x,h/2+.025,t/2,.34,.045,t,ang);
-    luz.caixa(0x41faff,lado*(l/2-.025),h/2+.067,t/2,.06,.063,t,ang);
+    luz.caixa(alta?0xff5c16:0x41faff,lado*(l/2-.025),h/2+.067,t/2,.06,.063,t,ang);
     for (let j=0;j<12;j++) {
       const z=(j+.5)*t/12;
       luz.caixa(0xffc014,x,h*(1-z/t)+.07,z,.31,.045,.32,ang,.32*lado);
     }
     for (let j=1;j<=3;j++) {
       const z=t*j/4;
-      luz.caixa(0xffdd25,lado*.47,h*(1-z/t)+.059,z,1.13,.058,.36,ang,-lado*.55);
+      luz.caixa(alta?0xff6716:0xffdd25,lado*.47,h*(1-z/t)+.059,z,1.13,.058,.36,ang,-lado*.55);
     }
   }
   const m=f.malha(fosco);
@@ -322,11 +322,14 @@ export function criarEstrada(cena) {
   }
   const trafego=Array.from({length:maximo.carros},(_,i)=>veiculo(i));
   const renovar=criarFrota(cena,trafego,luzCarro,g=>ocorrencias.equipar(g));
-  const moldeRampa=criarRampa();
+  // A carreta entra na mesma fila que os demais veículos e pode frear.
+  const carreta=registrar('carro',criarUtilitario(4,luzCarro),8.24,3.92,1.685);
+  Object.assign(carreta,{opcoes:['scania'],vez:0,reservas:new Map(),cor:0,alvoRampa:true});
+  trafego.push(carreta);
   for(let i=0;i<2;i++) {
-    const modelo=moldeRampa.clone();
+    const modelo=criarRampa(i===1);
     cena.add(modelo);
-    rampas.push({modelo});
+    rampas.push({modelo,alta:i===1});
   }
   const atualizarTransito=criarTransito(trafego,rampas);
   const bonus=criarBonus(cena,posicionar,assentarBoost);
@@ -427,6 +430,7 @@ export function criarEstrada(cena) {
   }
   function agendarRampa(r,metros,primeira=false) {
     r.metros=metros;
+    r.tentou=false;
     r.x=(primeira ? .5 : faixaCarro())*faixa;
     // Uma rampa nova ainda está fora de vista. Não a materialize
     // embaixo de um carro nem no destino de uma troca já iniciada.
@@ -493,26 +497,43 @@ export function criarEstrada(cena) {
   function reciclar(o,s) {
     let ultimo=s+210;
     for (const outro of trafego) {
-      if (!outro.especial && Number.isFinite(outro.metros) && (outro.velocidade<0)===(o.velocidade<0)) ultimo=Math.max(ultimo,outro.metros);
+      if (!outro.especial && !outro.alvoRampa && Number.isFinite(outro.metros) && (outro.velocidade<0)===(o.velocidade<0)) ultimo=Math.max(ultimo,outro.metros);
     }
     const total=o.velocidade<0?nivel.contramao:nivel.carros-nivel.contramao;
     const metros=ultimo+(fim+16)/total;
     const pista=o.velocidade<0?-faixaCarro():faixaCarro();
     colocar(o,metros,pista,o.velocidade>=0 ? 13 : o.velocidade);
   }
+  function prepararCarreta(r,d,moto){
+    if(!r.alta||r.tentou||d>155||d<90||!carreta.atingido)return;
+    r.tentou=true;
+    const v=Math.max(30,velocidadeBase(r.metros),moto.velocidade);
+    const t=tempoAteTeto(3.92);
+    // Mirar no primeiro terço do baú. A partir daqui a física e o trânsito decidem.
+    const alvo=r.metros+v*t+4.7;
+    const viagem=d/v+t;
+    const velocidade=Math.min(23,(alvo-r.metros-18)/viagem);
+    const inicio=alvo-velocidade*viagem;
+    if(trafego.some(c=>!c.atingido&&Math.abs(c.metros-inicio)<c.raio+13&&
+      (Math.abs(c.x-r.x)<2.7||Math.abs(c.mudanca?.destino-r.x)<2.7)))return;
+    renovar(carreta);
+    Object.assign(carreta,{x:r.x,metros:inicio,atingido:false,velocidade,cruzeiro:velocidade,
+      sinal:0,podeMudar:false,mudanca:null,desvio:0});
+    carreta.freio.visible=carreta.seta.visible=false;
+  }
   function avancarSalto(moto,metros,x,ritmo,dt) {
     if (moto.caindo) return false;
     const rampa=rampas.find(r=>metros>=r.metros-RAMPA.tamanho && metros<r.metros &&
       Math.abs(r.x-x)<RAMPA.largura*.5);
-    return moto.atualizarSalto(dt,metros,rampa,ritmo);
+    return moto.atualizarSalto(dt,metros,rampa,ritmo,x,trafego);
   }
 
   // Mesma caixa para os 17 pilotos. A roda dianteira alinhada à carroceria
   // bate de frente. Só a ponta do guidão ou um toque na porta são raspões.
-  function contatoCarro(metros,x,alturaMoto,velocidade,dt,empurrado=false) {
+  function contatoCarro(metros,x,alturaMoto,velocidade,dt,empurrado=false,ignorar=null) {
     let lateral=null;
     for (const carro of objetos) {
-      if (carro.tipo!=='carro' || carro.atingido || alturaMoto>=carro.alto) continue;
+      if (carro===ignorar || carro.tipo!=='carro' || carro.atingido || alturaMoto>=carro.alto) continue;
       const d=carro.metros-metros, dx=x-carro.x;
       if (Math.abs(d)>carro.raio || Math.abs(dx)>=carro.largura) continue;
       // Recupera a face de entrada mesmo a 350 km/h contra o trânsito.
@@ -556,6 +577,7 @@ export function criarEstrada(cena) {
         agendarRampa(r,ultima+nivel.intervaloRampa*(.87+.26*Math.random()));
       }
       const d=r.metros-s;
+      if(moto)prepararCarreta(r,d,moto);
       r.modelo.visible=!!moto && d<fim && d>-10;
       if (r.modelo.visible) posicionar(r.modelo,s,d,r.x);
     }
@@ -565,7 +587,7 @@ export function criarEstrada(cena) {
       for (const item of itens) item.raiz.visible=false;
       return false;
     }
-    const pousou=avancarSalto(moto,s,moto.raiz.position.x,moto.velocidade,dt);
+
     moto.iluminar(noite);
     atualizarItens(s,dt);
     let impacto=false;
@@ -581,7 +603,8 @@ export function criarEstrada(cena) {
     for (const o of objetos) {
       o.metros+=dt*o.velocidade;
       let d=o.metros-s;
-      if (!o.especial && d < -14) {
+      if(o.alvoRampa&&d< -25){o.atingido=true;o.metros=Infinity;o.modelo.visible=false;continue}
+      if (!o.especial && !o.alvoRampa && d < -14) {
         reciclar(o,s);
         d=o.metros-s;
       }
@@ -597,9 +620,10 @@ export function criarEstrada(cena) {
       posicionar(o.modelo,s,d,o.x);
       if (o.velocidade<0) o.modelo.rotation.y+=Math.PI;
     }
+    const pousou=avancarSalto(moto,s,moto.raiz.position.x,moto.velocidade,dt);
     if (!moto.caindo && !moto.invencivel && !moto.quedaTrilho) {
       const velocidade=moto.velocidade;
-      const contato=contatoCarro(s,moto.raiz.position.x,moto.altura,velocidade,dt);
+      const contato=contatoCarro(s,moto.raiz.position.x,moto.altura,velocidade,dt,false,moto.saindoDe);
       const ladoCapivara=!contato?.direto&&capivara.contato(s,moto.raiz.position.x,moto.altura,velocidade,dt);
       if(ladoCapivara){
         impacto=true;

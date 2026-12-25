@@ -185,7 +185,7 @@ export function criarCombate(cena,fisica) {
     r.protecaoRetorno=Math.max(0,r.protecaoRetorno-dt);
     r.esperaRaspao=Math.max(0,r.esperaRaspao-dt);
     if (r.protecaoRetorno>0) return;
-    const contato=estrada.contatoCarro(r.metros,r.x,r.moto.altura,r.velocidade,dt,!!r.impulso);
+    const contato=estrada.contatoCarro(r.metros,r.x,r.moto.altura,r.velocidade,dt,!!r.impulso,r.moto.saindoDe);
     if(!contato?.direto){
       const ladoCapivara=estrada.contatoCapivara(r.metros,r.x,r.moto.altura,r.velocidade,dt);
       if(ladoCapivara){derrubar(r,'capivara',s,estrada,null,ladoCapivara);return;}

@@ -3,7 +3,7 @@ import {acabamento} from './materiais.js';
 import { coleta, quebra, tachao } from './audio.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { PISTA, LIMITE_TRILHO, FISICA as F, COMBATE, ARMAS, RAMPA } from './config.js';
+import { PISTA, LIMITE_TRILHO, FISICA as F, COMBATE, ARMAS, RAMPA, RAMPA_ALTA } from './config.js';
 import { formas, sombra } from './formas.js';
 
 const preto = 0x13142a, pneu = 0x151423, grafite = 0x32344a, prata = 0xa5aec3;
@@ -217,7 +217,19 @@ export async function criarMoto(cor = vermelho,modelo) {
   const limite = LIMITE_TRILHO;
   let vx, alvo, tempo, protecao, velocidade, empurrao, defesa, raspou;
   let altura, velocidadeY, noAr, pouso, turbo, derrapagem, integridade;
-  let decolagem, rampaAtual, grau=0;
+  let decolagem, rampaAtual, grau=0, apoio=null, saindoDe=null;
+  // Só a área plana do baú suporta a moto. A cabine e carrocerias abertas ficam de fora.
+  function sobreBau(c,metros,x){
+    if(c.atingido||Math.abs(x-c.x)>c.largura-.55)return false;
+    const d=metros-c.metros,z=c.raio-.94;
+    if(d< -z+.18)return false;
+    switch(c.modelo.name){
+      case 'Scania':return d<3.04;
+      case 'Carreta':case 'Baú':return d<z-2.65;
+      case 'Chevrolet D60':case 'Mercedes-Benz 1113':return d<z-3.3;
+      default:return false;
+    }
+  }
   const eixo=rodas.reduce((a,b)=>a.position.z>b.position.z?a:b).position;
   let queda=null, quedaTrilho=null;
   let invencibilidade=0, esperaRaspao=0;
@@ -225,6 +237,7 @@ export async function criarMoto(cor = vermelho,modelo) {
   function reiniciarSalto() {
     altura=velocidadeY=turbo=derrapagem=pouso=decolagem=0;
     noAr=false;
+    apoio=saindoDe=null;contato.position.y=.025;
     rampaAtual=null;
     grau=chassi.position.y=chassi.rotation.x=0;
     chassi.scale.y=1;
@@ -240,27 +253,46 @@ export async function criarMoto(cor = vermelho,modelo) {
     farol.rotation.z=chassi.rotation.y;
   }
   // A altura é relativa ao asfalto local. A raiz e a sombra seguem a pista.
-  function atualizarSalto(dt,metros,rampa,ritmo) {
+  function atualizarSalto(dt,metros,rampa,ritmo,x,trafego) {
     pouso=Math.max(0,pouso-dt);
     turbo=Math.max(0,turbo-dt);
     let aterrissou=false;
-    if (!noAr && rampa && !rampaAtual) rampaAtual=rampa;
+    if(saindoDe&&(saindoDe.atingido||Math.abs(metros-saindoDe.metros)>saindoDe.raio+.2||
+      Math.abs(x-saindoDe.x)>saindoDe.largura+.1))saindoDe=null;
+    if(apoio&&!sobreBau(apoio,metros,x)){
+      saindoDe=apoio;
+      apoio=null;
+      noAr=true;velocidadeY=0;decolagem=9;
+    }
+    if (!apoio && !noAr && rampa && !rampaAtual) rampaAtual=rampa;
     if (rampaAtual) {
       const progresso=1+(metros-rampaAtual.metros)/RAMPA.tamanho;
-      altura=RAMPA.altura*T.MathUtils.clamp(progresso,0,1);
-      chassi.rotation.x=.18*T.MathUtils.smoothstep(progresso,0,.62);
+      altura=(rampaAtual.alta?RAMPA_ALTA:RAMPA).altura*T.MathUtils.clamp(progresso,0,1);
+      chassi.rotation.x=(rampaAtual.alta?.32:.18)*T.MathUtils.smoothstep(progresso,0,.62);
       if (progresso>=1) {
+        decolagem=velocidadeY=rampaAtual.alta?RAMPA_ALTA.impulso:5.3+.089*ritmo;
+        if(rampaAtual.alta)dt=Math.min(dt,(metros-rampaAtual.metros)/Math.max(1,ritmo));
         rampaAtual=null;
         noAr=true;
-        decolagem=velocidadeY=5.3+.089*ritmo;
       }
     }
     if (noAr) {
+      const anterior=altura;
       altura+=velocidadeY*dt-.5*RAMPA.gravidade*dt*dt;
       velocidadeY-=RAMPA.gravidade*dt;
       chassi.rotation.x=T.MathUtils.clamp(.22*velocidadeY/decolagem,-.16,.22)
         *T.MathUtils.smoothstep(altura,0,.78);
+      if(velocidadeY<0&&trafego){
+        for(const c of trafego){
+          if(anterior<c.alto||altura>c.alto||!sobreBau(c,metros,x))continue;
+          apoio=c;
+          altura=c.alto;
+          velocidadeY=0;noAr=false;aterrissou=true;pouso=.24;
+          break;
+        }
+      }
       if (altura<=0) {
+        saindoDe=null;
         altura=velocidadeY=0;
         noAr=false;
         pouso=.24;
@@ -275,6 +307,7 @@ export async function criarMoto(cor = vermelho,modelo) {
       grau+=T.MathUtils.clamp(alvoGrau-grau,-dt*1.65,dt*1.28);
       chassi.rotation.x=grau;
     }
+    contato.position.y=(apoio?altura:0)+.025;
     chassi.position.y=altura+eixo.z*Math.sin(grau)+eixo.y*(1-Math.cos(grau));
     chassi.scale.y=1-.061*Math.sin(Math.PI*pouso/.24);
     return aterrissou;
@@ -528,6 +561,8 @@ export async function criarMoto(cor = vermelho,modelo) {
     get derrapando(){return derrapagem>0;},
     get vibracaoCentral(){return vibracaoCentral;},
     get noAr() { return noAr; },
+    get saindoDe(){return saindoDe},
+    get sobreCaminhao(){return !!apoio},
     get altura() { return altura; },
     get integridade() { return integridade; },
     get turbo() { return turbo; },

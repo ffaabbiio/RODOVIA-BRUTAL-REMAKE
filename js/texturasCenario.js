@@ -448,6 +448,81 @@ export function obterVidroJardim(rx = 2, ry = 1) {
   }, rx, ry);
 }
 
+export function obterNeve(rx = 1, ry = 1) {
+  return criarConjuntoPBR('neve', (cor, rough, bump, s) => {
+    const rnd = prng(1212);
+    cor.fillStyle = '#edf2f7'; cor.fillRect(0, 0, s, s);
+    rough.fillStyle = 'rgb(228,228,228)'; rough.fillRect(0, 0, s, s);
+    bump.fillStyle = 'rgb(128,128,128)'; bump.fillRect(0, 0, s, s);
+    for (let i = 0; i < 360; i++) {
+      const x = rnd() * s, y = rnd() * s, r = 10 + rnd() * 52;
+      const g = cor.createRadialGradient(x, y, 0, x, y, r);
+      const clara = rnd() > 0.42;
+      g.addColorStop(0, clara ? 'rgba(255,255,255,0.48)' : 'rgba(210,224,238,0.34)');
+      g.addColorStop(1, 'rgba(237,242,247,0)');
+      cor.fillStyle = g;
+      cor.beginPath(); cor.arc(x, y, r, 0, Math.PI * 2); cor.fill();
+      const bv = clara ? 168 + rnd() * 35 : 96 + rnd() * 28;
+      bump.fillStyle = `rgba(${bv|0},${bv|0},${bv|0},0.22)`;
+      bump.beginPath(); bump.ellipse(x, y, r * 0.9, r * 0.55, (rnd() - 0.5) * 0.5, 0, Math.PI * 2); bump.fill();
+      cinza(rough, x - r * 0.3, y - r * 0.3, r * 0.6, r * 0.6, 215 + rnd() * 30);
+    }
+    for (let i = 0; i < 1800; i++) {
+      const x = rnd() * s, y = rnd() * s;
+      cor.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.65)' : 'rgba(196,214,232,0.32)';
+      cor.fillRect(x, y, 2, 2);
+    }
+  }, rx, ry);
+}
+
+export function obterTijoloNY(rx = 1, ry = 1) {
+  return criarConjuntoPBR('tijoloNY', (cor, rough, bump, s) => {
+    const rnd = prng(1313);
+    cor.fillStyle = '#7d3c2d'; cor.fillRect(0, 0, s, s);
+    rough.fillStyle = 'rgb(220,220,220)'; rough.fillRect(0, 0, s, s);
+    bump.fillStyle = 'rgb(140,140,140)'; bump.fillRect(0, 0, s, s);
+    // Tijolos vermelhos/marrom clássicos de Manhattan
+    const bw = s / 16, bh = s / 32;
+    for (let r = 0; r < 32; r++) {
+      const off = (r % 2) * (bw * 0.5);
+      for (let c = -1; c < 17; c++) {
+        const d = (rnd() - 0.5) * 24;
+        cor.fillStyle = `rgb(${(126 + d)|0},${(62 + d * 0.48)|0},${(46 + d * 0.35)|0})`;
+        cor.fillRect(c * bw + off + 1, r * bh + 1, bw - 2, bh - 2);
+        cinza(bump, c * bw + off + 1, r * bh + 1, bw - 2, bh - 2, 175 + (rnd() - 0.5) * 30);
+      }
+    }
+    // Janelas com moldura escura, verga de pedra e brilho quente de inverno
+    const cols = 4, rows = 4, cw = s / cols, rh = s / rows;
+    for (let r = 0; r < rows; r++) {
+      // Friso de pedra entre andares
+      cor.fillStyle = '#cfc9be';
+      cor.fillRect(0, r * rh, s, 6);
+      for (let c = 0; c < cols; c++) {
+        const px = c * cw + cw * 0.22, py = r * rh + rh * 0.24;
+        const pw = cw * 0.56, ph = rh * 0.58;
+        // Verga superior e peitoril de pedra clara
+        cor.fillStyle = '#dcd6cb';
+        cor.fillRect(px - 4, py - 8, pw + 8, 8);
+        cor.fillRect(px - 4, py + ph, pw + 8, 7);
+        // Moldura escura
+        cor.fillStyle = '#202428';
+        cor.fillRect(px - 2, py - 2, pw + 4, ph + 4);
+        // Vidro: maioria com luz âmbar acolhedora de Natal
+        const acesa = rnd() > 0.28;
+        cor.fillStyle = acesa ? (rnd() > 0.3 ? '#ffd28a' : '#ffe4b0') : '#2f3d4c';
+        cor.fillRect(px, py, pw, ph);
+        // Cruzamento de esquadria
+        cor.fillStyle = '#262b30';
+        cor.fillRect(px + pw * 0.48, py, 3, ph);
+        cor.fillRect(px, py + ph * 0.48, pw, 3);
+        cinza(rough, px, py, pw, ph, 45);
+        cinza(bump, px, py, pw, ph, 65);
+      }
+    }
+  }, rx, ry);
+}
+
 // ---------- Sprites de Vegetação ----------
 
 export function obterSpriteVegetacao(tipo) {
@@ -508,6 +583,30 @@ export function obterSpriteVegetacao(tipo) {
       ctx.fillStyle = tons[Math.floor((1 - (y / sz) + rnd() * 0.3) * 3.2) % tons.length];
       ctx.beginPath();
       ctx.ellipse(x, y, sz * (0.032 + rnd() * 0.045), sz * (0.025 + rnd() * 0.032), rnd() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (tipo === 'arvoreNeve') {
+    // Árvore de parque nevado (Central Park / NY)
+    const cx = sz * 0.5;
+    ctx.strokeStyle = '#3d332c';
+    ctx.lineWidth = sz * 0.05;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(cx, sz); ctx.lineTo(cx, sz * 0.44); ctx.stroke();
+    ctx.lineWidth = sz * 0.024;
+    for (const [tx, ty] of [[-0.24, 0.36], [0.24, 0.38], [-0.14, 0.22], [0.16, 0.24], [0, 0.16]]) {
+      ctx.beginPath(); ctx.moveTo(cx, sz * 0.56); ctx.lineTo(cx + tx * sz, ty * sz); ctx.stroke();
+    }
+    const tonsBase = ['#4a525c', '#5e6b78', '#cfdbe6', '#e6eef5', '#f6f9fc'];
+    for (let i = 0; i < 190; i++) {
+      const ang = rnd() * Math.PI * 2;
+      const dist = Math.pow(rnd(), 0.62);
+      const x = cx + Math.cos(ang) * dist * sz * 0.38;
+      const y = sz * 0.34 + Math.sin(ang) * dist * sz * 0.29;
+      const topo = 1 - Math.min(1, Math.max(0, (y - sz * 0.06) / (sz * 0.54)));
+      const idx = Math.min(tonsBase.length - 1, Math.floor((topo * 0.8 + rnd() * 0.35) * tonsBase.length));
+      ctx.fillStyle = tonsBase[idx];
+      ctx.beginPath();
+      ctx.ellipse(x, y, sz * (0.03 + rnd() * 0.044), sz * (0.022 + rnd() * 0.03), rnd() * Math.PI, 0, Math.PI * 2);
       ctx.fill();
     }
   } else {

@@ -15,6 +15,8 @@ import {
   obterAreia,
   obterOceano,
   obterVidroJardim,
+  obterNeve,
+  obterTijoloNY,
   obterSpriteVegetacao,
   criarTexturaPortico,
   criarTexturaPlaca
@@ -361,6 +363,10 @@ export function alturaSolo(uf, m, lado, x) {
   if (uf === 'SP') {
     return -0.11 + smoothstep(x, 12.2, 28) * 1.15 + 0.35 * Math.sin(m * 0.045 + lado) * smoothstep(x, 14, 32);
   }
+  if (uf === 'NY') {
+    if (lado < 0) return -0.11 + smoothstep(x, 12.2, 34) * 1.05 + 0.25 * Math.sin(m * 0.05) * smoothstep(x, 14, 34);
+    return -0.11 + smoothstep(x, 12.2, 20) * 0.14;
+  }
   return -0.11;
 }
 
@@ -402,6 +408,7 @@ function criarFaixaTerreno(cena) {
   g.setAttribute('color', cor);
 
   const pastoPBR = obterPasto(1, 1);
+  const nevePBR = obterNeve(1, 1);
   const areiaPBR = obterAreia(1, 1);
   const oceanoPBR = obterOceano(1, 1);
 
@@ -440,7 +447,7 @@ function criarFaixaTerreno(cena) {
   const relevo = new Float32Array(tam);
 
   return (uf, s, dt, centro, altura) => {
-    const ativo = uf === 'MG' || uf === 'PR' || uf === 'RJ' || uf === 'SP';
+    const ativo = uf === 'MG' || uf === 'PR' || uf === 'RJ' || uf === 'SP' || uf === 'NY';
     malha.visible = ativo;
     mar.malha.visible = praia.malha.visible = uf === 'RJ';
     if (uf === 'RJ') {
@@ -450,7 +457,18 @@ function criarFaixaTerreno(cena) {
     if (!ativo) return;
 
     const inicio = Math.floor(s / 5) - 3;
-    const mudou = uf !== ufAnterior || inicio !== inicioAnterior;
+    const trocouUf = uf !== ufAnterior;
+    const mudou = trocouUf || inicio !== inicioAnterior;
+    if (trocouUf) {
+      const conjunto = uf === 'NY' ? nevePBR : pastoPBR;
+      if (mat.map !== conjunto.map) {
+        mat.map = conjunto.map;
+        mat.roughnessMap = conjunto.roughnessMap;
+        mat.bumpMap = conjunto.bumpMap;
+        mat.bumpScale = uf === 'NY' ? 0.14 : 0.28;
+        mat.needsUpdate = true;
+      }
+    }
     ufAnterior = uf;
     inicioAnterior = inicio;
 
@@ -477,6 +495,8 @@ function criarFaixaTerreno(cena) {
               cor.setXYZ(k, 0.74, 0.88, 0.62);
             } else if (uf === 'RJ') {
               cor.setXYZ(k, lado < 0 ? 0.66 : 0.9, lado < 0 ? 0.84 : 0.82, lado < 0 ? 0.56 : 0.62);
+            } else if (uf === 'NY') {
+              cor.setXYZ(k, 0.94, 0.96, 1.0);
             } else {
               // SP: faixa verde arborizada junto à pista e solo urbano neutro ao fundo
               const verdeUrb = 1 - smoothstep(x, 22, 46);
@@ -569,9 +589,106 @@ export function criarEstados(cena, centro, alturaPista) {
     PR: criarPortico(criarTexturaPortico('PARANÁ', 'CURITIBA', 'FOZ DO IGUAÇU', '#0e6d3e', '#ffffff'), 0x0e6d3e),
     RJ: criarPortico(criarTexturaPortico('RIO DE JANEIRO', 'CENTRO / COPACABANA', 'LINHA VERMELHA', '#0e6d3e', '#ffffff'), 0x0e6d3e),
     SC: criarPortico(criarTexturaPortico('SANTA CATARINA', 'BR-101 · FLORIANÓPOLIS', 'BALNEÁRIO CAMBORIÚ', '#0e6d3e', '#ffffff'), 0x0e6d3e),
-    SP: criarPortico(criarTexturaPortico('SÃO PAULO', 'MARGINAL PINHEIROS', 'CENTRO / AV. PAULISTA', '#0e6d3e', '#ffffff'), 0x0e6d3e)
+    SP: criarPortico(criarTexturaPortico('SÃO PAULO', 'MARGINAL PINHEIROS', 'CENTRO / AV. PAULISTA', '#0e6d3e', '#ffffff'), 0x0e6d3e),
+    NY: criarPortico(criarTexturaPortico('NEW YORK CITY', 'MANHATTAN', 'TIMES SQUARE', '#0e6d3e', '#ffffff'), 0x0e6d3e)
   };
+  // Guirlanda natalina e laços vermelhos no pórtico de NY
+  {
+    const gNatal = formas();
+    for (let x = -9.6; x <= 9.6; x += 2.4) {
+      gNatal.oval(0x1f5a2d, x, 6.25, 0.25, 1.35, 0.42, 0.35);
+      if (Math.abs(x) % 4.8 < 0.1) gNatal.caixa(0xc61f24, x, 6.2, 0.56, 0.55, 0.52, 0.18);
+    }
+    porticos.NY.add(gNatal.malha(matFosco));
+  }
   for (const k in porticos) cena.add(porticos[k]);
+
+  // ---------- Nova York (Natal) ----------
+  function criarArvoreNatal() {
+    const g = new T.Group();
+    const base = new T.Mesh(new T.CylinderGeometry(1.1, 1.3, 1.4, 8), matMadeira);
+    base.position.y = 0.7;
+    g.add(base);
+    const pinho = new T.MeshStandardMaterial({ color: 0x184b26, roughness: 0.88 });
+    const neveCapa = new T.MeshStandardMaterial({ color: 0xf2f6fa, roughness: 0.9 });
+    for (const [y, r, h] of [[3.2, 4.4, 4.4], [6.0, 3.6, 4.0], [8.6, 2.8, 3.6], [10.9, 2.0, 3.1], [12.9, 1.25, 2.5]]) {
+      const cone = new T.Mesh(new T.ConeGeometry(r, h, 10), pinho);
+      cone.position.y = y;
+      g.add(cone);
+      const capa = new T.Mesh(new T.ConeGeometry(r * 0.65, h * 0.26, 10), neveCapa);
+      capa.position.y = y + h * 0.32;
+      g.add(capa);
+    }
+    const estrela = new T.Mesh(new T.OctahedronGeometry(0.95, 0), new T.MeshBasicMaterial({ color: new T.Color(4.0, 3.2, 0.7) }));
+    estrela.position.y = 14.6;
+    g.add(estrela);
+    const bolas = formas();
+    const coresBola = [0xff2a2a, 0xffd23f, 0x389bff, 0xfff4c2];
+    for (let j = 0; j < 26; j++) {
+      const t = j / 25, a = j * 2.15;
+      const y = 2.0 + t * 10.6;
+      const r = (4.1 - t * 3.15);
+      bolas.oval(coresBola[j % 4], Math.cos(a) * r, y, Math.sin(a) * r, 0.26, 0.26, 0.26);
+    }
+    g.add(bolas.malha(new T.MeshBasicMaterial({ vertexColors: true })));
+    g.visible = false;
+    return g;
+  }
+  const arvoreNatalNY = criarArvoreNatal();
+  cena.add(arvoreNatalNY);
+
+  const gradeNYGeo = formas();
+  gradeNYGeo.caixa(0xeef3f8, 0, 0.16, 0, 0.38, 0.32, 12.2);
+  for (const y of [0.95, 1.45]) gradeNYGeo.caixa(0x1e2228, 0, y, 0, 0.08, 0.08, 12.2);
+  for (let z = -5.5; z <= 5.5; z += 1.1) gradeNYGeo.caixa(0x1e2228, 0, 0.85, z, 0.07, 1.32, 0.07);
+  const gradeNY = pool(gradeNYGeo.malha(matFosco), 48);
+
+  const arvoresNY = pool(new T.Mesh(
+    new T.PlaneGeometry(7.2, 10.5).translate(0, 5.25, 0),
+    new T.MeshStandardMaterial({ map: obterSpriteVegetacao('arvoreNeve'), alphaTest: 0.36, side: T.DoubleSide, roughness: 0.88 })
+  ), 96);
+
+  const arbustoNeveGeo = formas();
+  arbustoNeveGeo.oval(0x284730, 0, 0.55, 0, 1.6, 0.85, 1.4);
+  arbustoNeveGeo.oval(0xf1f6fb, 0, 1.05, 0, 1.35, 0.45, 1.15);
+  const arbustosNeve = pool(arbustoNeveGeo.malha(matFosco), 64);
+
+  const posteNYGeo = formas();
+  posteNYGeo.tubo(0x1c2026, [0, 0, 0], [0, 5.2, 0], 0.16, 0.09, 8);
+  posteNYGeo.caixa(0x20252b, 0, 5.45, 0, 0.62, 0.65, 0.62);
+  posteNYGeo.oval(0x1f5a2d, 0, 3.8, 0.2, 0.48, 0.48, 0.14);
+  posteNYGeo.caixa(0xc61f24, 0, 4.22, 0.28, 0.24, 0.2, 0.12);
+  const postesNY = pool(posteNYGeo.malha(matFosco), 48);
+
+  const luzNatalGeo = formas();
+  luzNatalGeo.oval(0xffe199, 0, 5.45, 0, 0.34, 0.38, 0.34);
+  const coresLuz = [0xff4040, 0xffd24a, 0x45e36e, 0x66c2ff];
+  for (let k = -2; k <= 2; k++) {
+    luzNatalGeo.oval(coresLuz[(k + 2) % 4], 0, 4.55 - Math.abs(k) * 0.12, k * 2.1, 0.13, 0.13, 0.13);
+  }
+  const luzesNatalNY = pool(luzNatalGeo.malha(matBrilho), 64);
+
+  const feiraGeo = formas();
+  feiraGeo.caixa(0x6b4328, 0, 1.4, 0, 4.2, 2.8, 3.2);
+  feiraGeo.caixa(0xffd794, 0, 1.5, 1.62, 2.8, 1.2, 0.08);
+  feiraGeo.caixa(0x205d30, 0, 2.65, 1.72, 4.4, 0.28, 0.28);
+  for (const s of [-1, 1]) {
+    feiraGeo.caixa(0xf2f6fa, s * 1.15, 3.15, 0, 2.75, 0.22, 3.8, 0, 0, -s * 0.44);
+  }
+  const feirasNY = pool(feiraGeo.malha(matFosco), 24);
+
+  const matTijoloNY = pbr(obterTijoloNY(2, 2), { roughness: 0.82, bumpScale: 0.2 });
+  const prediosNY = pool(new T.Mesh(new T.BoxGeometry(10.5, 13.5, 11.2), matTijoloNY), 48);
+
+  const taxiGeo = formas();
+  taxiGeo.caixa(0xf2b716, 0, 0.65, 0, 1.95, 0.72, 4.4);
+  taxiGeo.caixa(0xf2b716, 0, 1.25, -0.15, 1.68, 0.54, 2.15);
+  taxiGeo.caixa(0x253240, 0, 1.22, -0.15, 1.74, 0.36, 2.02);
+  taxiGeo.caixa(0xfbf5cc, 0, 1.6, -0.1, 0.68, 0.2, 0.28);
+  for (const sx of [-0.95, 0.95]) for (const sz of [-1.35, 1.35]) {
+    taxiGeo.tubo(0x181b20, [sx, 0.36, sz - 0.14], [sx, 0.36, sz + 0.14], 0.36, 0.36, 8);
+  }
+  const taxisNY = pool(taxiGeo.malha(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.25 })), 28);
 
   // ---------- Araucárias e Pinheiros (PR) ----------
   const araucariaGeo = formas();
@@ -769,11 +886,30 @@ export function criarEstados(cena, centro, alturaPista) {
   granizo.frustumCulled = false;
   cena.add(granizo);
 
+  // Partículas leves de neve para NY (GPU ShaderMaterial, drawRange por qualidade)
+  const neveGeo = new T.BufferGeometry(), neveXyz = new Float32Array(520 * 3);
+  for (let j = 0; j < neveXyz.length; j++) neveXyz[j] = Math.random();
+  neveGeo.setAttribute('position', new T.BufferAttribute(neveXyz, 3));
+  const neveNY = new T.Points(neveGeo, new T.ShaderMaterial({
+    uniforms: { t: { value: 0 } },
+    depthWrite: false,
+    transparent: true,
+    vertexShader: `uniform float t;void main(){
+      vec3 p=vec3(36.*fract(position.x+sin(t*.7+position.y*6.)*.03+t*.025)-18.,18.*fract(position.y-t*.28),4.-position.z*56.);
+      vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;
+      gl_PointSize=clamp(52./max(-v.z,1.),1.5,4.2);
+    }`,
+    fragmentShader: `void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(.95,.98,1.,.85*(1.-smoothstep(.2,.5,r)));}`
+  }));
+  neveNY.frustumCulled = false;
+  neveNY.visible = false;
+  cena.add(neveNY);
+
   let tempo = 0;
   return (uf, s, dt, trechos, noite = 0) => {
     tempo += dt;
     for (const l of lotes) l.count = 0;
-    loja.visible = conservatorioPR.visible = igrejaMG.visible = capelaMG.visible = false;
+    loja.visible = conservatorioPR.visible = igrejaMG.visible = capelaMG.visible = arvoreNatalNY.visible = false;
     for (const k in porticos) porticos[k].visible = false;
 
     pr.visible = uf === 'PR';
@@ -781,6 +917,11 @@ export function criarEstados(cena, centro, alturaPista) {
     granizo.visible = uf === 'SC' && cena.userData.granizo;
     granizo.material.uniforms.t.value = tempo;
     gelo.setDrawRange(0, 84 + 54 * nivel);
+    neveNY.visible = uf === 'NY';
+    if (neveNY.visible) {
+      neveNY.material.uniforms.t.value = tempo;
+      neveGeo.setDrawRange(0, 120 + 100 * nivel);
+    }
 
     serraSC(uf === 'SC', s);
     atualizarTerreno(uf, s, dt, centro, alturaPista);
@@ -951,6 +1092,41 @@ export function criarEstados(cena, centro, alturaPista) {
             if (i % 5 === 2) {
               por(barcosRJ, x + 38 + r * 32, y - 1.65, z, 1 + r * 0.6, 1, 1 + r * 0.6, 0.15);
             }
+          }
+        } else if (uf === 'NY') {
+          if (lado < 0) {
+            // Parque nevado à esquerda com gradil, postes com guirlanda e árvores nevadas
+            por(gradeNY, x - 11.4, y, z);
+            if (i % 2 === 0) {
+              por(postesNY, x - 11.9, y, z);
+              por(luzesNatalNY, x - 11.9, y, z);
+            }
+            if (i % 2 === 1 || bloco === 0) {
+              por(arbustosNeve, x - 12.8 - r * 0.9, y, z + 2, 0.9 + r * 0.35, 0.85 + r * 0.35, 0.9 + r * 0.35);
+            }
+            const distA = 15.2 + r * 5.2 + (bloco % 2) * 1.4;
+            por(arvoresNY, x - distA, y + alturaSolo('NY', m, -1, distA) - 0.15, z, 0.95 + r * 0.35, 0.92 + r * 0.38, 1, 0.25);
+            if (i % 2 === 0 || bloco === 2) {
+              const distA2 = 24 + r * 6;
+              por(arvoresNY, x - distA2, y + alturaSolo('NY', m, -1, distA2) - 0.15, z + 3, 1.05 + r * 0.3, 1.0 + r * 0.4, 1, -0.2);
+            }
+          } else {
+            // Lado direito: postes festivos, táxis amarelos, feira de Natal, árvore gigante e prédios de tijolinho
+            if (i % 2 === 0) {
+              por(postesNY, x + 11.9, y, z);
+              por(luzesNatalNY, x + 11.9, y, z);
+            }
+            if ((bloco === 0 || bloco === 2 || bloco === 3) && i % 2 === 0) {
+              por(taxisNY, x + 15.2, y + 0.05, z, 1, 1, 1, -0.92);
+            }
+            if ((bloco === 1 || bloco === 2) && i % 2 === 1) {
+              por(feirasNY, x + 19.5, y + 0.05, z, 1, 1, 1, -Math.PI / 2);
+            }
+            if (((i % 20) + 20) % 20 === 10) {
+              arvoreNatalNY.visible = true;
+              arvoreNatalNY.position.set(x + 21.5, y + 0.05, z);
+            }
+            por(prediosNY, x + 29 + (bloco % 2) * 3.5, y + 6.5, z, 1, 0.92 + r * 0.35, 1, 0);
           }
         }
       }

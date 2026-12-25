@@ -18,7 +18,8 @@ const paletas={
   SC:[0x989e8c,0xd4e6f6,0xb1c4d0],
   MG:[0xb4a488,0xd7eaff,0xc2dcef],
   SP:[0xaba39a,0xeee9dc,0xc1bbae],
-  RJ:[0xc2ac97,0xdceaff,0xe5cbbb]
+  RJ:[0xc2ac97,0xdceaff,0xe5cbbb],
+  NY:[0xb8c4d0,0xdfe9f5,0xc7d2de]
 };
 for(const uf in paletas)paletas[uf]=paletas[uf].map(c=>new T.Color(c));
 const soloBase=new T.Color(0xbba5f7);
@@ -53,7 +54,7 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
   const u={vale:{value:vale},dia:{value:null},tarde:{value:null},noite:{value:null},
     fase:{value:2},tempo:{value:0},rumo:{value:0},astro:{value:new T.Vector3()},
     ruidoSC:{value:texturaNuvens()},serra:{value:0},smog:{value:0},nuvens:{value:0},
-    pesoMG:{value:0},pesoPR:{value:0},pesoRJ:{value:0},pesoSP:{value:0},
+    pesoMG:{value:0},pesoPR:{value:0},pesoRJ:{value:0},pesoSP:{value:0},pesoNY:{value:0},
     bruma:{value:cena.fog.color}};
   const material=new T.ShaderMaterial({
     uniforms:u,depthWrite:false,side:T.BackSide,
@@ -62,7 +63,7 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
     fragmentShader:`varying vec3 raio;
     uniform sampler2D dia,tarde,noite,ruidoSC,vale;
     uniform vec3 astro,bruma;
-    uniform float tempo,fase,rumo,nuvens,smog,serra,pesoMG,pesoPR,pesoRJ,pesoSP;
+    uniform float tempo,fase,rumo,nuvens,smog,serra,pesoMG,pesoPR,pesoRJ,pesoSP,pesoNY;
     float hash(vec2 p){return fract(sin(dot(p,vec2(43.75,59.14)))*43758.54);}
     void main(){
       vec3 d=normalize(raio);
@@ -83,8 +84,8 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
       c+=luz*(9.*(1.-smoothstep(.036,.039,r))+.004/(.001+r*r))*(1.-.8*max(0.,fase-3.));
       vec2 estrela=vec2(ang,d.y)*145.;
       c+=lua*step(.994,hash(floor(estrela)))*(1.-smoothstep(.01,.18,length(fract(estrela)-.5)));
-      // Nuvens procedurais suaves para MG e RJ (cumulus) e fechadas para PR/SP
-      if(pesoMG+pesoRJ+pesoPR+pesoSP>.001){
+      // Nuvens procedurais suaves para MG e RJ (cumulus) e fechadas para PR/SP/NY
+      if(pesoMG+pesoRJ+pesoPR+pesoSP+pesoNY>.001){
         vec2 q=d.xz/(.22+h)*.046+vec2(tempo*.0009,0.);
         float n1=texture2D(ruidoSC,q).r*.55+texture2D(ruidoSC,q*2.15).r*.28+texture2D(ruidoSC,q*4.4).r*.17;
         float cumulus=smoothstep(.46,.76,n1)*smoothstep(.03,.22,h)*(1.-lua);
@@ -93,10 +94,12 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
         ceuRJ=mix(ceuRJ,vec3(1.,.86,.69),cumulus*.68);
         vec3 ceuPR=mix(vec3(.46,.53,.57),vec3(.88,.9,.92),smoothstep(.25,.78,n1));
         vec3 ceuSP=mix(vec3(.38,.42,.47),vec3(.78,.81,.84),smoothstep(.22,.82,n1));
+        vec3 ceuNY=mix(vec3(.56,.63,.71),vec3(.87,.90,.94),smoothstep(.24,.78,n1));
         c=mix(c,mix(bruma,ceuMG,smoothstep(.02,.25,h)),pesoMG*.72*(1.-lua));
         c=mix(c,mix(bruma,ceuRJ,smoothstep(.015,.22,h)),pesoRJ*.59*(1.-lua));
         c=mix(c,mix(bruma,ceuPR,smoothstep(.02,.2,h)),pesoPR*.68*(1.-lua));
         c=mix(c,mix(bruma,ceuSP,smoothstep(.02,.22,h)),pesoSP*.74*(1.-lua));
+        c=mix(c,mix(bruma,ceuNY,smoothstep(.02,.24,h)),pesoNY*.76*(1.-lua));
       }
       if(nuvens>.001){
         vec2 vento=vec2(tempo*.0016,0.);
@@ -129,7 +132,7 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
         vec3 corMont=mix(vec3(.025,.048,.074),vec3(.14,.28,.16),pesoMG*.65+pesoPR*.5);
         corMont=mix(corMont,vec3(.11,.24,.28),pesoRJ*.6);
         vec3 montanha=mix(bruma,corMont,(.27+k*.25)*(1.-.18*nuvens));
-        float maskMont=(1.-serra)*(1.-pesoSP*.85)*(1.-smoothstep(suaveMorro,suaveMorro+.004,d.y));
+        float maskMont=(1.-serra)*(1.-pesoSP*.85)*(1.-pesoNY*.94)*(1.-smoothstep(suaveMorro,suaveMorro+.004,d.y));
         c=mix(c,montanha,maskMont);
       }
       if(pesoRJ>.001){
@@ -150,6 +153,37 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
           vec3 corTorre=mix(bruma,vec3(.25,.29,.34),.32+k*.26);
           c=mix(c,corTorre,pesoSP*mask*.88);
         }
+      }
+      if(pesoNY>.001){
+        // Skyline de inverno de Manhattan em paralaxe com Empire State e Chrysler
+        for(int i=0;i<2;i++){
+          float k=float(i);
+          float cell=floor(ang*(26.+k*16.)+k*4.7);
+          float topo=.032+.082*hash(vec2(cell,9.1+k))*(1.-k*.3);
+          float barra=step(.16,fract(ang*(26.+k*16.)+k*4.7));
+          float mask=(1.-smoothstep(topo-.002,topo+.002,d.y))*barra*smoothstep(-.06,-.005,d.y);
+          vec3 corTorre=mix(bruma,vec3(.31,.38,.46),.3+k*.25);
+          c=mix(c,corTorre,pesoNY*mask*.88);
+        }
+        // Empire State Building (torre escalonada + luzes de Natal verde/vermelha)
+        float dxE=abs(ang+.14);
+        float empBase=step(dxE,.024)*(1.-smoothstep(.12,.124,d.y));
+        float empMid=step(dxE,.014)*(1.-smoothstep(.155,.159,d.y));
+        float empTop=step(dxE,.004)*(1.-smoothstep(.195,.198,d.y));
+        float emp=max(max(empBase,empMid),empTop)*smoothstep(-.05,-.005,d.y);
+        vec3 empCor=mix(bruma,vec3(.34,.39,.46),.58);
+        empCor=mix(empCor,vec3(.95,.22,.18),step(.115,d.y)*step(d.y,.132)*.7);
+        empCor=mix(empCor,vec3(.18,.88,.38),step(.132,d.y)*step(d.y,.158)*.75);
+        c=mix(c,empCor,pesoNY*emp*.92);
+        // Chrysler Building (coroa escalonada + agulha prateada)
+        float dxC=abs(ang-.26);
+        float chryBase=step(dxC,.02)*(1.-smoothstep(.095,.099,d.y));
+        float chryArch=step(dxC,.012*(1.-smoothstep(.095,.15,d.y)))*(1.-smoothstep(.15,.154,d.y));
+        float chrySpire=step(dxC,.0028)*(1.-smoothstep(.178,.181,d.y));
+        float chry=max(max(chryBase,chryArch),chrySpire)*smoothstep(-.05,-.005,d.y);
+        vec3 chryCor=mix(bruma,vec3(.42,.49,.56),.56);
+        chryCor+=vec3(.16,.2,.24)*step(.1,d.y)*step(d.y,.155);
+        c=mix(c,chryCor,pesoNY*chry*.9);
       }
       if(serra>.001){
         vec4 cristas=texture2D(vale,vec2(.5+ang*.36,clamp(.095+d.y*3.28,0.,1.)));
@@ -224,6 +258,7 @@ export function criarClima(cena,sol,ambiente,recorte,niveis,render) {
     u.pesoPR.value=T.MathUtils.lerp(u.pesoPR.value,tema?.uf==='PR'?1:0,peso);
     u.pesoRJ.value=T.MathUtils.lerp(u.pesoRJ.value,tema?.uf==='RJ'?1:0,peso);
     u.pesoSP.value=T.MathUtils.lerp(u.pesoSP.value,tema?.uf==='SP'?1:0,peso);
+    u.pesoNY.value=T.MathUtils.lerp(u.pesoNY.value,tema?.uf==='NY'?1:0,peso);
     u.smog.value=poluicao;
     cena.fog.density=densidade;
     cena.fog.color.copy(atmosfera);

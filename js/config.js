@@ -9,7 +9,8 @@ export const ESTADOS = {
   SANTA_CATARINA:{uf:'SC',nome:'SANTA CATARINA',ceu:.18,nevoa:.0046,cor:0xb5c5cb},
   MINAS_GERAIS:{uf:'MG',nome:'MINAS GERAIS',ceu:0,nevoa:.0036,cor:0xb8d7ea},
   SAO_PAULO:{uf:'SP',nome:'SÃO PAULO',ceu:.34,nevoa:.0058,cor:0xa8b0b6},
-  RIO_DE_JANEIRO:{uf:'RJ',nome:'RIO DE JANEIRO',ceu:.06,nevoa:.0034,cor:0x9bd2ee}
+  RIO_DE_JANEIRO:{uf:'RJ',nome:'RIO DE JANEIRO',ceu:.06,nevoa:.0034,cor:0x9bd2ee},
+  NOVA_YORK:{uf:'NY',nome:'NOVA YORK (NATAL)',ceu:.28,nevoa:.0052,cor:0xc8d2dc}
 };
 const estadosDaCorrida=Object.keys(ESTADOS);
 export function sortearEstados(){
@@ -57,6 +58,11 @@ export function velocidadeBase(metros) {
 }
 
 export const RAMPA = { tamanho:7.5, altura:1.12, largura:3, gravidade:24 };
+export const RAMPA_ALTA = {...RAMPA,altura:2.45,impulso:13.6};
+export function tempoAteTeto(h){
+  const {altura,impulso,gravidade}=RAMPA_ALTA;
+  return (impulso+Math.sqrt(impulso**2-2*gravidade*(h-altura)))/gravidade;
+}
 export const FISICA = {
   inicial: velocidadeBase(0), maxima: NIVEIS_DIFICULDADE.at(-1).max / 3.6, aceleracao: 10, integridade:3,
   lateral: 10.5, resposta: 12, inclinacao: 0.58,

@@ -87,6 +87,7 @@ export function criarEntorno(cena, margem) {
 
   const todos = [predios, torres, arvores, bosque, arbustos, mato, halos, balizas];
   const coresTorre = [0xcfd2cc, 0xa8b2ba, 0x7ca2bc, 0x8fb0c4];
+  const coresTorreNY = [0x9aa8b8, 0xb2bcc6, 0x7c93a8, 0xc7c2ba];
   const o = new T.Object3D(), corAux = new T.Color();
   function colocar(l, x, y, z, w, h, d, a = 0, cor = null) {
     if (l.count >= l.instanceMatrix.count) return;
@@ -100,7 +101,7 @@ export function criarEntorno(cena, margem) {
   }
 
   return (s, trechos, noite, abertura, uf) => {
-    escuro.value = noite;
+    escuro.value = uf === 'NY' ? Math.max(noite, 0.35) : noite;
     for (const m of todos) m.count = 0;
     const alcanceZ = -[175, 225, 270, 310][nivel];
     for (let i = 0; i < trechos.length; i++) {
@@ -126,6 +127,19 @@ export function criarEntorno(cena, margem) {
           }
           if (trecho % 4 === 1) {
             colocar(balizas, px - l * (w * 0.5 + 0.15), y + h + 1.5, z, 0.45, 0.45, 0.45);
+          }
+        } else if (uf === 'NY') {
+          const px = x + l * (40 + 16 * r);
+          const h = 24 + 58 * r;
+          const w = 11 + 7 * r2;
+          colocar(predios, px, y + h * 0.5 - 2, z, w, h + 4, 11 + 5 * r);
+          if (trecho % 2 === 0) {
+            const tx = x + l * (60 + 24 * r2);
+            const th = 34 + 66 * r2;
+            const corNY = coresTorreNY[(Math.abs(trecho) + (l > 0 ? 1 : 0)) % coresTorreNY.length];
+            colocar(torres, tx, y + th * 0.5 - 3, z + 3, 12 + 6 * r, th, 12, 0, corNY);
+            colocar(torres, tx, y + th + 4, z + 3, 0.55, 10, 0.55, 0, 0x8a95a0);
+            colocar(balizas, tx, y + th + 9, z + 3, 0.9, 0.55, 0.9);
           }
         } else if (abertura && l === -1 && Math.sin(trecho * 0.19 + l) > 0.08) {
           const h = 8 + 20 * r;
