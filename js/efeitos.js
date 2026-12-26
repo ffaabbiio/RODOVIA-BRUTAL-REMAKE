@@ -38,6 +38,8 @@ export function criarEfeitos(cena,maxAtivos){
     m.instanceMatrix.setUsage(T.DynamicDrawUsage);
     m.frustumCulled=false;
     m.visible=false;
+    m.setColorAt(0,new T.Color());
+    m.userData.aquecerGore=true;
     m.count=0;
     cena.add(m);
     return m;

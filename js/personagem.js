@@ -261,14 +261,13 @@ async function carregarModelo(arquivo,rival){
   // Cada rival troca o seu atlas sem alterar o material no cache do GLB.
   malha.material=malha.material.clone();
   const reduzida=malha.geometry,mapaBase=malha.material.map;
-  let iniciado=false,detalhada=null,emHD=false;
+  let carregando,detalhada=null,emHD=false;
   const distancias=[0,7,15,23];
   function detalhe(d){
     const limite=distancias[qualidade];
     const perto=limite>0&&d<limite+(emHD?1.5:0);
-    if(perto&&!iniciado){
-      iniciado=true;
-      obter(hd).then(g=>{
+    if(perto&&!carregando){
+      carregando=obter(hd).then(g=>{
         if(!g)return;
         const m=malhaDoPiloto(g.scene);
         const ossos=malha.skeleton.bones;
@@ -278,7 +277,7 @@ async function carregarModelo(arquivo,rival){
         detalhada=m;
       });
     }
-    if(!detalhada||perto===emHD)return;
+    if(!detalhada||perto===emHD)return carregando;
     emHD=perto;
     malha.geometry=perto?detalhada.geometry:reduzida;
     malha.material.map=malha.material.emissiveMap=perto?detalhada.material.map:mapaBase;
@@ -411,7 +410,7 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
   prepararRoupa(malhaDoPiloto(modelo),corpo,mussi);
   const escalaPeca=modelo.scale.x/escalaOriginal;
   corpo.pecasPiloto=pecas;
-  obter(arquivo.replace('/personagens/','/membros/')).then(g=>{
+  const pecasProntas=obter(arquivo.replace('/personagens/','/membros/')).then(g=>{
     if(!g)return;
     for(const parte of pecas.values()){
       const original=g.scene.getObjectByName(parte.nome);
@@ -715,7 +714,7 @@ export async function carregarPersonagem(arquivo, banco, cena, rival=false) {
     corpo.updateMatrixWorld(true);
   }
   const altura = new T.Box3().setFromObject(modelo,true).max.y;
-  return { corpo, altura, detalhe, atualizar, reiniciar, equipar, quebrar, cair, montar, get caindo() { return !!queda; },
+  return { corpo, altura, detalhe, pecasProntas, atualizar, reiniciar, equipar, quebrar, cair, montar, get caindo() { return !!queda; },
     get focoQueda() { return queda?.foco; },
     descartar() {
       queda?.liberar();

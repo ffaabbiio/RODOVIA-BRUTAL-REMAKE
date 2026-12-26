@@ -526,14 +526,21 @@ function fadeOutMp3(duracao=CROSSFADE) {
   mp3Fade={fonte,gain:g,timer};
 }
 
+const decodificando=new Map();
+export function prepararAudioCorrida(){
+  return preCarregarTrilha(1);
+}
 function preCarregarTrilha(indice) {
   if (!ctx || indice<0 || indice>=trilhas.length || mp3Cache.has(indice)) return;
+  if(decodificando.has(indice))return decodificando.get(indice);
   const url=trilhas[indice];
-  fetch(url)
+  const tarefa=fetch(url)
     .then(r=>r.ok?r.arrayBuffer():null)
     .then(buf=>buf?ctx.decodeAudioData(buf):null)
     .then(dec=>{ if (dec && !mp3Cache.has(indice)) mp3Cache.set(indice,dec); })
-    .catch(()=>{});
+    .catch(()=>{}).finally(()=>decodificando.delete(indice));
+  decodificando.set(indice,tarefa);
+  return tarefa;
 }
 
 export function selecionarTrilha(nivel,reiniciar=false) {

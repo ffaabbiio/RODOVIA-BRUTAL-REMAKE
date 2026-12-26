@@ -337,7 +337,7 @@ export function criarEstrada(cena) {
     return registrar('carro',modelo,z+.94,h,w+.405);
   }
   const trafego=Array.from({length:maximo.carros},(_,i)=>veiculo(i));
-  const {renovar,pronta:frotaPronta}=criarFrota(cena,trafego,luzCarro,g=>ocorrencias.equipar(g));
+  const {renovar,pronta:frotaPronta,modelos:catalogo}=criarFrota(cena,trafego,luzCarro,g=>ocorrencias.equipar(g));
   // A carreta entra na mesma fila que os demais veículos e pode frear.
   const carreta=registrar('carro',criarUtilitario(4,luzCarro),8.24,3.92,1.685);
   Object.assign(carreta,{opcoes:['scania'],vez:0,reservas:new Map(),cor:0,alvoRampa:true});
@@ -718,6 +718,12 @@ export function criarEstrada(cena) {
     }
   }
   return {
+    amostrasLargada(){
+      return {
+        veiculos:[...new Set([...catalogo.values(), ...trafego.map(o=>o.modelo)])],
+        pista:[...itens.map(i=>i.raiz), ...rampas.map(r=>r.modelo), ...bonus.amostras]
+      };
+    },
     prepararCenarios, atualizar, reiniciar, frotaPronta, objetos, armas:itens, recolherArmas, definirNivel, avancarSalto, posicionar, carroTeste, contatoCarro, contatoCapivara:capivara.contato,
     get nivel() { return nivel; }, get noite() { return noite; },
     curva: s => T.MathUtils.clamp(centro(s,42)/2.45,-1,1),

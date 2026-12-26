@@ -228,5 +228,26 @@ export function pipeline(r){
     passar(saida,null);
     u.prev.value.copy(vp);ultimo=mundo;dist=metros;
   }
-  return {desenhar};
+  // Mesmo formato do passe da corrida, sem tocar na tela nem no histórico TAA.
+  function aquecer(mundo,cam,alvo,comPilotos){
+    const destino=r.getRenderTarget(),auto=r.shadowMap.autoUpdate;
+    const mascara=cam.layers.mask,material=mundo.overrideMaterial;
+    try{
+      r.shadowMap.autoUpdate=false;
+      r.setRenderTarget(alvo);
+      r.render(mundo,cam);
+      if(hdr&&nivel>=2){
+        vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+        vetor.desenhar(mundo,cam,vp,32,32);
+        // O histórico usa a textura de ossos anterior só no segundo quadro.
+        if(comPilotos)vetor.desenhar(mundo,cam,vp,32,32);
+      }
+    }finally{
+      mundo.overrideMaterial=material;
+      cam.layers.mask=mascara;
+      r.shadowMap.autoUpdate=auto;
+      r.setRenderTarget(destino);
+    }
+  }
+  return {desenhar,aquecer};
 }

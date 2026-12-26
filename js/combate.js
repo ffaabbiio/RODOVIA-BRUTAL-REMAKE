@@ -27,6 +27,7 @@ function criarFumaca(cena) {
   mapa.colorSpace=T.SRGBColorSpace;
   const nuvem=new T.Sprite(new T.SpriteMaterial({map:mapa,depthWrite:false}));
   nuvem.visible=false;
+  nuvem.userData.aquecer=true;
   cena.add(nuvem);
   let idade=0;
   return {

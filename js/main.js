@@ -16,7 +16,7 @@ import { criarMoto, criarStreetCapa } from './moto.js';
 import { criarEventosEstado } from './eventosEstado.js';
 import { criarEstrada } from './estrada.js';
 import { criarUI, criarGaragem } from './ui.js';
-import { selecionarTrilha, liberarAudio, sinal, estadoAudio, atualizarMotor, tempoAudio, pouso, batida } from './audio.js';
+import { prepararAudioCorrida, selecionarTrilha, liberarAudio, sinal, estadoAudio, atualizarMotor, tempoAudio, pouso, batida } from './audio.js';
 import { criarClima } from './ceu.js';
 
 const porId = id => document.getElementById(id);
@@ -181,7 +181,7 @@ function montar(amigo,modelo) {
       if (pedido!==versao) { nova.descartar(); return; }
       descartarPrevia();
       const restaurar=modelo===MOTOS[0] ? nova.exibirNaGaragem(vitrine.modeloExposicao) : null;
-      montagem={ moto:nova,amigo,modelo,restaurar };
+      montagem={ moto:nova,amigo,modelo,restaurar,piloto };
       garagem.exibir(nova,piloto);
       aviso.hidden=true;
       return montagem;
@@ -202,6 +202,77 @@ function progresso(valor,etapa) {
   telaLargada.style.setProperty('--feito',n+'%');
 }
 
+// Simula a passagem da câmera por lotes pequenos. Só altera a apresentação
+// durante cada desenho privado, sem avançar física, relógio, sorteios ou placar.
+async function aquecerLargada(escolhida){
+  const {veiculos,pista}=estrada.amostrasLargada();
+  const efeitos=cena.children.filter(o=>o.userData.aquecer||(gore&&o.userData.aquecerGore));
+  efeitos.push(...fisica.sombras);
+  const personagens=[escolhida.piloto,...rivais.lista.map(r=>r.piloto)];
+  const proximos=rivais.lista.slice(0,6);
+  for(const piloto of personagens)piloto.atualizar(0,0,null);
+  await Promise.all(proximos.map(r=>r.piloto.detalhe(0)));
+  const pilotos=[escolhida.moto.raiz,...rivais.lista.map(r=>r.moto.raiz)];
+  const lotes=[];
+  function dividir(lista,etapa){
+    for(let i=0;i<lista.length;i+=6)lotes.push({grupo:lista.slice(i,i+6),etapa});
+  }
+  dividir(veiculos,'Aquecendo a frota');
+  dividir([...pista,...efeitos],'Preparando itens e efeitos');
+  dividir(pilotos,'Preparando as motos');
+  if(gore){
+    await Promise.all(personagens.map(p=>p.pecasProntas));
+    const partes=[];
+    for(const p of personagens){
+      for(const parte of p.corpo.pecasPiloto.values())if(parte.visual)partes.push(parte.visual);
+    }
+    for(let i=0;i<partes.length;i+=36)lotes.push({grupo:partes.slice(i,i+36),etapa:'Preparando efeitos'});
+  }
+  lotes.push({grupo:proximos.map(r=>r.moto.raiz),etapa:'Preparando o grid',detalhado:true});
+  const vista=camera.clone();
+  const alvo=new T.WebGLRenderTarget(32,32);
+  try{
+    for(const [i,{grupo,etapa,detalhado}] of lotes.entries()){
+      if(detalhado)for(const r of proximos)r.piloto.detalhe(0);
+      const ocultos=cena.children.filter(o=>o.visible&&!o.isLight&&!grupo.includes(o));
+      const adicionados=[],restaurar=[];
+      try{
+        for(const o of ocultos)o.visible=false;
+        for(const raiz of grupo){
+          if(raiz.parent!==cena){
+            adicionados.push([raiz,raiz.parent]);
+            cena.add(raiz);
+          }
+          raiz.traverse(o=>{
+            restaurar.push([o,o.visible,o.frustumCulled,o.count]);
+            if(o.isInstancedMesh && o.count===0)o.count=1;
+            o.visible=true;
+            o.frustumCulled=false;
+          });
+        }
+        vista.position.set(0,2.6,12-i/lotes.length*6);
+        vista.rotation.set(-.13,0,0);
+        pos.aquecer(cena,vista,alvo,grupo.some(o=>pilotos.includes(o)));
+      }finally{
+        for(const [o,visivel,corte,quantidade] of restaurar){
+          if(o.isInstancedMesh)o.count=quantidade;
+          o.visible=visivel;o.frustumCulled=corte;
+        }
+        for(const [o,pai] of adicionados){
+          o.removeFromParent();
+          pai?.add(o);
+        }
+        for(const o of ocultos)o.visible=true;
+      }
+      progresso(75+23*(i+1)/lotes.length,etapa+'…');
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+    }
+  }finally{
+    for(const r of proximos)r.piloto.detalhe(Infinity);
+    alvo.dispose();
+  }
+}
+
 async function correr() {
   if (estado!==SELECAO || preparando) return;
   liberarAudio();
@@ -211,6 +282,7 @@ async function correr() {
   progresso(0,'Preparando a moto…');
   telaLargada.hidden=false;
   try {
+    const audioPronto=prepararAudioCorrida();
     const escolhida=await pendente;
     if (!escolhida) return;
     porId('dupla').textContent=escolhida.amigo.nome+'  /  '+escolhida.modelo.nome;
@@ -223,8 +295,12 @@ async function correr() {
     await estrada.frotaPronta;
     progresso(60,'Preparando cenários…');
     await estrada.prepararCenarios(render,camera,sombras,(n,total)=>{
-      progresso(60+35*n/total,'Cenários · '+n+' / '+total);
+      progresso(60+15*n/total,'Cenários · '+n+' / '+total);
     });
+    await aquecerLargada(escolhida);
+    progresso(99,'Preparando áudio…');
+    // Uma conexão lenta não deve bloquear a largada por causa da música.
+    await Promise.race([audioPronto,new Promise(resolve=>setTimeout(resolve,500))]);
     progresso(100,'Tudo pronto para a largada!');
     await new Promise(resolve=>setTimeout(resolve,260));
     // Transfere o próprio conjunto exibido no palco para a pista.
@@ -241,6 +317,7 @@ async function correr() {
     aviso.hidden=false;
     aviso.textContent='Erro na largada. Tente novamente.';
   } finally {
+    tempoQuadros=amostras=anterior=0;
     preparando=false;
     porId('garagem').inert=false;
     telaLargada.hidden=true;
@@ -443,7 +520,7 @@ function quadro(agora) {
   const delta=anterior ? Math.min(.1,(agora-anterior)*.001) : 1/60;
   anterior=agora;
   if (delta<=0) return;
-  ajustarQualidade(delta);
+  if(!preparando)ajustarQualidade(delta);
   if (estado===TELA_INICIAL) return abertura(delta);
   if (estado===SELECAO) return garagem.desenhar(pos,delta);
   if (!contagem.hidden) {

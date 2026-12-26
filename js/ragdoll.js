@@ -431,5 +431,5 @@ export function criarRagdolls(cena) {
     limparRoupas();
     for (const q of ativos) remover(q);
   }
-  return {ativar,atualizar,limpar,definirGore,registrar(lista){pilotos=lista;},get ativos(){return ativos.size;}};
+  return {sombras,ativar,atualizar,limpar,definirGore,registrar(lista){pilotos=lista;},get ativos(){return ativos.size;}};
 }

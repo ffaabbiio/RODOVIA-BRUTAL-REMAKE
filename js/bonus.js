@@ -128,5 +128,7 @@ export function criarBonus(cena,posicionar,assentarBoost){
       }
     }
   }
-  return {reiniciar,atualizar,perto:s=>itens.some(i=>Math.abs(i.metros-s)<22)};
+  // Reutiliza os mesmos materiais e pisos que serão usados na pista.
+  const amostras=Object.values(materiais).map((mat,i)=>new T.Mesh(itens[i]?.piso??plano,mat));
+  return {amostras,reiniciar,atualizar,perto:s=>itens.some(i=>Math.abs(i.metros-s)<22)};
 }

@@ -175,6 +175,8 @@ export function criarParticulas(cena) {
   const total = 46;
   const lote = new T.InstancedMesh(new T.BoxGeometry(1,1,1),
     new T.MeshBasicMaterial(),total);
+  lote.setColorAt(0,new T.Color());
+  lote.userData.aquecer=true;
   lote.visible = false;
   lote.frustumCulled = false;
   cena.add(lote);

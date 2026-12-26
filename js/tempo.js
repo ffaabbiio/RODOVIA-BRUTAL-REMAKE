@@ -41,6 +41,7 @@ function precipitacao(cena){
       void main(){gl_FragColor=vec4(mix(vec3(.71,.81,.91),vec3(.24,.32,.45),noite),alfa);}`
   });
   const chuva=new T.LineSegments(g,m);
+  chuva.userData.aquecer=true;
   chuva.frustumCulled=false;chuva.visible=false;cena.add(chuva);
   return (dt,vel,intensidade,noite)=>{
     chuva.visible=intensidade>.012;
@@ -71,6 +72,7 @@ function criarSpray(cena){
       }`
   });
   const lote=new T.InstancedMesh(new T.PlaneGeometry(),m,(18+2*17)*7);
+  lote.userData.aquecer=true;
   lote.visible=false;lote.frustumCulled=false;cena.add(lote);
   const matriz=new T.Matrix4();
   function emitir(moto){

@@ -14,6 +14,8 @@ export function criarRastro(cena){
       gl_FragColor=vec4(tinta,a*a*.53);}`
   });
   const nuvens=new T.InstancedMesh(new T.PlaneGeometry(),m,pool.length);
+  nuvens.setColorAt(0,new T.Color());
+  nuvens.userData.aquecer=true;
   nuvens.frustumCulled=false;nuvens.visible=false;cena.add(nuvens);
   let cursor=0,relogio=0;
   return {

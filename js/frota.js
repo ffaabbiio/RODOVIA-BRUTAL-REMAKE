@@ -246,6 +246,6 @@ export function criarFrota(cena,trafego,luzes,viatura){
      return;
    }
  }
- return {renovar,pronta};
+ return {renovar,pronta,modelos};
 }
 
