@@ -193,23 +193,40 @@ function montar(amigo,modelo) {
   })();
 }
 
+const telaLargada=porId('largadaCarga');
+function progresso(valor,etapa) {
+  const n=Math.round(valor);
+  porId('percentual').textContent=n+'%';
+  porId('etapa').textContent=etapa;
+  porId('progresso').setAttribute('aria-valuenow',n);
+  telaLargada.style.setProperty('--feito',n+'%');
+}
+
 async function correr() {
   if (estado!==SELECAO || preparando) return;
   liberarAudio();
   preparando=true;
   porId('garagem').inert=true;
-  carga.textContent='Preparando a largada…';
-  carga.hidden=false;
+  porId('dupla').textContent='';
+  progresso(0,'Preparando a moto…');
+  telaLargada.hidden=false;
   try {
     const escolhida=await pendente;
     if (!escolhida) return;
+    porId('dupla').textContent=escolhida.amigo.nome+'  /  '+escolhida.modelo.nome;
+    progresso(5,'Preparando pilotos…');
+    await new Promise(resolve=>requestAnimationFrame(resolve));
     rivais=await criarRivais(cena,escolhida.amigo,n=>{
-      carga.textContent='Preparando pilotos · '+(n+1)+' / '+AMIGOS.length;
+      progresso(5+45*n/(AMIGOS.length-1),'Pilotos · '+(n+1)+' / '+AMIGOS.length);
     },escolhida.modelo);
-    carga.textContent='Preparando veículos…';
+    progresso(50,'Preparando veículos…');
     await estrada.frotaPronta;
-    // Prepara os programas durante a tela de carga, antes da contagem.
-    if(render.compileAsync)await render.compileAsync(cena,camera);
+    progresso(60,'Preparando cenários…');
+    await estrada.prepararCenarios(render,camera,sombras,(n,total)=>{
+      progresso(60+35*n/total,'Cenários · '+n+' / '+total);
+    });
+    progresso(100,'Tudo pronto para a largada!');
+    await new Promise(resolve=>setTimeout(resolve,260));
     // Transfere o próprio conjunto exibido no palco para a pista.
     escolhida.restaurar?.();
     moto=escolhida.moto;
@@ -226,7 +243,7 @@ async function correr() {
   } finally {
     preparando=false;
     porId('garagem').inert=false;
-    carga.hidden=true;
+    telaLargada.hidden=true;
   }
 }
 

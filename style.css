@@ -453,3 +453,36 @@ meter::-moz-meter-bar { background:var(--ouro); }
  #menu:not(.final,.placar) section{width:min(76vw,520px)}
  #mix{grid-template-columns:1fr 1fr;margin-top:9px}
 }
+
+/* A garagem continua desenhando a combinação escolhida sob o painel de largada. */
+#garagem[inert] { visibility:hidden }
+#largadaCarga {
+  position:fixed; inset:0; z-index:8; display:grid; align-items:center;
+  background:linear-gradient(104deg,#060b1800 28%,#090f22ee 49%,#080e20 82%),
+    linear-gradient(0deg,#05091999,transparent 36%);
+}
+.preparo { width:40vw; margin-left:54vw; font-size:clamp(12px,2.1vmin,21px) }
+.preparo img { display:block; width:88%; max-height:35vh; margin:auto; object-fit:contain }
+#dupla { text-align:center; margin:1em 0 3em; font-weight:800; letter-spacing:.14em;
+  color:#9dc4e6; text-transform:uppercase; white-space:pre }
+.leitura { display:flex; justify-content:space-between; align-items:baseline; font-style:italic;
+  font-size:1.6em; text-transform:uppercase; letter-spacing:-.045em }
+.leitura strong,.leitura b { font-weight:1000 }
+#percentual { color:var(--sol); font-size:1.35em; font-variant-numeric:tabular-nums }
+#progresso { transform:skewX(-17deg); height:.9em; background:#25324c; margin:.55em 0 1em;
+  mask-image:repeating-linear-gradient(to right,black 0 4.3%,transparent 4.3% 5%) }
+#progresso i { display:block; height:100%; width:var(--feito);
+  background:linear-gradient(90deg,#ff922f,#ffda42); overflow:hidden }
+#progresso i::after { content:""; display:block; height:100%;
+  background:linear-gradient(90deg,transparent 30%,#ffffff9c,transparent 70%);
+  animation:reflexoCarga 1.3s linear infinite }
+@keyframes reflexoCarga { from{transform:translateX(-100%)} to{transform:translateX(100%)} }
+#etapa { color:#cee2f9; font-weight:700; min-height:1.4em }
+@media (orientation:portrait) {
+  #largadaCarga { align-items:end; background:linear-gradient(transparent 29%,#080e20ed 58%,#080e20 92%) }
+  .preparo { width:82vw; margin:0 auto max(8vh,env(safe-area-inset-bottom)); font-size:clamp(13px,3.5vw,22px) }
+  .preparo img { max-height:16vh }
+  #dupla { margin:.7em 0 1.6em }
+}
+@media (prefers-reduced-motion:reduce) { #progresso i::after { animation:none } }
+

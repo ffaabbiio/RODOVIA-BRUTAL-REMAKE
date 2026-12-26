@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#251b45">
   <title>Rodovia Brutal</title>
-  <link rel="stylesheet" href="./style.css?v=80">
+  <link rel="stylesheet" href="./style.css?v=96">
   <link rel="icon" href="data:,">
   <script type="importmap">
     {
@@ -15,18 +15,18 @@
         "./js/texturasCenario.js": "./js/texturasCenario.js?v=89",
         "./js/bonus.js": "./js/bonus.js?v=68",
         "./js/ocorrencias.js": "./js/ocorrencias.js?v=80",
-        "./js/estados.js": "./js/estados.js?v=93",
+        "./js/estados.js": "./js/estados.js?v=95",
         "./js/capivara.js": "./js/capivara.js?v=62",
         "./js/eventosEstado.js": "./js/eventosEstado.js?v=82",
         "./js/roubo.js": "./js/roubo.js?v=80",
         "./js/serraSC.js": "./js/serraSC.js?v=93",
-        "./js/main.js": "./js/main.js?v=92",
+        "./js/main.js": "./js/main.js?v=96",
         "./js/config.js": "./js/config.js?v=94",
         "./js/combate.js": "./js/combate.js?v=81",
         "./js/rivais.js": "./js/rivais.js?v=86",
         "./js/moto.js": "./js/moto.js?v=88",
         "./js/transito.js": "./js/transito.js?v=76",
-        "./js/estrada.js": "./js/estrada.js?v=92",
+        "./js/estrada.js": "./js/estrada.js?v=96",
         "./js/frota.js": "./js/frota.js?v=86",
         "./js/controles.js": "./js/controles.js?v=32",
         "./js/personagem.js": "./js/personagem.js?v=45",
@@ -176,6 +176,15 @@
       <button id="sair">VOLTAR AO MENU INICIAL</button>
     </section>
   </div>
+  <section id="largadaCarga" hidden aria-label="Preparando corrida">
+    <div class="preparo">
+      <img src="./assets/rodovia-brutal.svg" alt="Rodovia Brutal">
+      <div id="dupla"></div>
+      <div class="leitura"><strong>Carregando</strong><b id="percentual"></b></div>
+      <div id="progresso" role="progressbar" aria-label="Preparação da corrida" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <div id="etapa" role="status"></div>
+    </div>
+  </section>
   <div id="carga" role="status">Rodovia Brutal</div>
   <script type="module">
     import('./js/main.js').catch(erro => {

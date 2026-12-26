@@ -784,6 +784,7 @@ export function criarEstados(cena, centro, alturaPista) {
   const loja = palacioSC(matReboco, matConcreto);
   loja.add(estacionamento());
   const conservatorioPR = jardimBotanico(matBranco, matPasto);
+  conservatorioPR.name = "Jardim Botânico";
   const igrejaMG = igrejaBarroca(matBranco, matTelha, matMadeira);
   const capelaMG = capelaSimples(matBranco, matTelha, matMadeira);
 
@@ -1231,7 +1232,7 @@ export function criarEstados(cena, centro, alturaPista) {
           }
           const distPin = 24 + r * 12;
           por(pinheiros, x + lado * distPin, y + alturaSolo('PR', m, lado, distPin) - 0.25, z + 2, .85 + .45 * r, 0.9 + r * 0.65, 1, -lado * (.22 + .36 * r), tomFolha(i + lado));
-          if (lado === 1 && ((i % 18) + 18) % 18 === 8) {
+          if (lado === 1 && (m - 96) % 1320 === 0) {
             colocarMarco(conservatorioPR, x + 28, y + alturaSolo('PR', m, 1, 28) - 0.35, z, -0.35);
           }
           if (lado === 1 && ((i % 15) + 15) % 15 === 3) {

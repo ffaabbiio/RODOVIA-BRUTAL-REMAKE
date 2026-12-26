@@ -1,7 +1,7 @@
 import {alcance, cobertura, aplicarDither, suavizarBorda} from './transicao.js';
 import {criarEstados} from './estados.js';
 import {criarCapivara} from './capivara.js';
-import {temaDoNivel} from './config.js';
+import {ESTADOS,temaDoNivel} from './config.js';
 import {criarOcorrencias} from './ocorrencias.js';
 import { criarTransito } from './transito.js';
 import { criarBonus } from './bonus.js';
@@ -674,8 +674,51 @@ export function criarEstrada(cena) {
     }
     return {impacto,pousou,ejecao,raspao};
   }
+  // Na garagem a pista já está montada no km zero. Só percorremos os
+  // elementos visuais, sem avançar a corrida, o tráfego ou os eventos.
+  let preparado=-1;
+  async function prepararCenarios(render,camera,sombras,progresso){
+    if(preparado===qualidade){
+      sombras.atualizar();
+      if(render.compileAsync)await render.compileAsync(cena,camera);
+      return;
+    }
+    const alvo=new T.WebGLRenderTarget(1,1);
+    const anterior=render.getRenderTarget();
+    const vista=camera.clone();
+    vista.position.set(0,3,8);
+    vista.rotation.set(0,0,0);
+    vista.fov=100;
+    vista.aspect=2;
+    vista.updateProjectionMatrix();
+    const temas=Object.values(ESTADOS);
+    function montar(uf){
+      arredores(0,laterais,1,false,uf);
+      estados(uf,0,0,laterais,1);
+    }
+    try{
+      // Cria as cópias dos marcos e os atributos de cor antes da compilação.
+      for(const tema of temas)montar(tema.uf);
+      sombras.atualizar();
+      if(render.compileAsync)await render.compileAsync(cena,vista);
+      for(const [i,tema] of temas.entries()){
+        montar(tema.uf);
+        render.setRenderTarget(alvo);
+        render.render(cena,vista);
+        render.setRenderTarget(anterior);
+        progresso(i+1,temas.length);
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+      }
+      preparado=qualidade;
+    }finally{
+      render.setRenderTarget(anterior);
+      alvo.dispose();
+      arredores(0,laterais,0,true,null);
+      estados(null,0,0,laterais,0);
+    }
+  }
   return {
-    atualizar, reiniciar, frotaPronta, objetos, armas:itens, recolherArmas, definirNivel, avancarSalto, posicionar, carroTeste, contatoCarro, contatoCapivara:capivara.contato,
+    prepararCenarios, atualizar, reiniciar, frotaPronta, objetos, armas:itens, recolherArmas, definirNivel, avancarSalto, posicionar, carroTeste, contatoCarro, contatoCapivara:capivara.contato,
     get nivel() { return nivel; }, get noite() { return noite; },
     curva: s => T.MathUtils.clamp(centro(s,42)/2.45,-1,1),
     direcao: s => curvas*(15/83*Math.cos(s/83-.85)+6/51*Math.cos(s/51+2.9))
