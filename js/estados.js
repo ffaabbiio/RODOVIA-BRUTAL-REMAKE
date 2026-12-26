@@ -2,11 +2,11 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {alcance, cobertura, aplicarDither, prepararGrupo, suavizarBorda} from './transicao.js';
 import {criarHorizonte} from './horizonte.js';
 import {instalarMD500} from './md500.js';
-import { criarCarro } from "./carros.js";
+import { criarCarro, taxiEstacionado } from "./carros.js";
 import { primeiraHavan, intervaloHavan, criarSerra, folhagem, tomFolha } from './serraSC.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { formas } from './formas.js';
+import { formas, sombra } from './formas.js';
 import { nivel } from './qualidade.js';
 import {
   obterReboco,
@@ -694,7 +694,8 @@ function criarFaixaTerreno(cena) {
             } else if (uf === 'PR') {
               cor.setXYZ(k, 0.74, 0.88, 0.62);
             } else if (uf === 'RJ') {
-              cor.setXYZ(k, lado < 0 ? 0.66 : 0.9, lado < 0 ? 0.84 : 0.82, lado < 0 ? 0.56 : 0.62);
+              const mata=smoothstep(x,14,58);
+              cor.setXYZ(k, lado<0?.54-.39*mata:.9, lado<0?.68-.39*mata:.82, lado<0?.56-.3*mata:.62);
             } else if (uf === 'NY') {
               cor.setXYZ(k, 0.94, 0.96, 1.0);
             } else {
@@ -707,7 +708,8 @@ function criarFaixaTerreno(cena) {
               );
             }
           }
-          xyz.setXYZ(k, cx + lado * x, cy + relevo[k] * (1 - 0.55 * recuo) - recuo * 3.5, -d);
+          const vale = uf==='RJ' && lado<0 ? smoothstep(x,30,80)*smoothstep(d,55,235) : 0;
+          xyz.setXYZ(k, cx + lado * x, cy + relevo[k] * (1 - 0.55 * recuo) * (1-.89*vale) - recuo * 3.5, -d);
         }
       }
       if (uf === 'RJ') {
@@ -741,6 +743,68 @@ function criarFaixaTerreno(cena) {
   };
 }
 
+// Lancha com casco afilado na proa, cabine envidraçada e guarda-corpo.
+function lanchaRJ(){
+  const f=formas(), pontos=[];
+  const secoes=[[-4.4,.04,1.18],[-3.3,1.03,.97],[-1.9,1.38,.8],[2.9,1.32,.74],[3.55,1.16,.76]];
+  function faixa(a,b,c,d,cor){
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute([...a,...b,...c,...a,...c,...d],3));
+    geo.computeVertexNormals();
+    f.incluir(geo,cor,0,0,0);
+  }
+  for(const [z,w,h] of secoes){
+    const borda=s=>[[s*w*.5,-.64,z],[s*w*.92,.13,z],[s*w*.98,.31,z],[s*w,h,z]];
+    pontos.push([...borda(-1),...borda(1).reverse()]);
+  }
+  for(let i=1;i<pontos.length;i++){
+    const a=pontos[i-1],b=pontos[i];
+    for(let j=0;j<8;j++){
+      const k=(j+1)%8;
+      faixa(a[j],a[k],b[k],b[j],[1,5].includes(j)?0x143955:j===3?0xd2b690:0xfaf6ec);
+    }
+    for(const j of [3,4]){
+      const p=a[j].slice(),q=b[j].slice();
+      p[1]+=.33;q[1]+=.33;
+      f.tubo(0xcedbdf,p,q,.032,.032,5);
+      f.tubo(0xcedbdf,b[j],q,.028,.028,5);
+    }
+  }
+  for(const a of [pontos[0],pontos[4]])for(let j=0;j<3;j++)faixa(a[j],a[j+1],a[6-j],a[7-j],0xe7edf0);
+  f.caixa(0xf5f6ee,0,1.04,.18,2.18,.62,3.7);
+  f.caixa(0x153c52,0,1.67,.39,1.94,.7,2.93);
+  f.caixa(0x234667,0,1.65,-1.2,1.92,.82,.11,-.52);
+  f.caixa(0xffffff,0,2.08,.38,2.27,.15,3.32);
+  for(const s of [-1,1])for(const z of [-.97,.16,1.79])f.caixa(0xf5f3e6,s*.97,1.67,z,.08,.74,.085);
+  f.tubo(0xe8edf2,[0,2.12,1],[0,3.26,1.25],.05,.035,6);
+  f.caixa(0xf8f8f2,0,2.58,1.09,.7,.14,.24);
+  return f.malha(new T.MeshStandardMaterial({vertexColors:true,roughness:.39,side:T.DoubleSide}));
+}
+
+// Perfil de granito com cume irregular e base arborizada mais larga.
+function macicoRJ(material,x,y,z,largura,altura,fundo,fase){
+  const g=new T.SphereGeometry(1,36,24),p=g.attributes.position;
+  const cores=[],tom=new T.Color(),pedra=new T.Color(0xa3a09a),mata=new T.Color(0x31543f);
+  for(let i=0;i<p.count;i++){
+    const u=p.getX(i),v=p.getY(i),w=p.getZ(i);
+    const a=Math.atan2(w,u);
+    const ruido=.075*Math.sin(5*a+fase+v*2)+.036*Math.sin(11*a+v*3);
+    const r=1+.65*(1-smoothstep(v,-.35,.72))+ruido;
+    const h=v>0?Math.pow(v,.83):v;
+    p.setXYZ(i,u*r+.15*(1-v)*Math.sin(fase),h,w*r);
+    tom.setHex(0x48705a).lerp(pedra,smoothstep(v+ruido,.18,.81));
+    if(fase===1)tom.lerp(mata,.72*smoothstep(v,.7,.98));
+    tom.toArray(cores,i*4);
+    cores[i*4+3]=smoothstep(v,-.18,.36);
+  }
+  g.setAttribute('color',new T.Float32BufferAttribute(cores,4));
+  g.computeVertexNormals();
+  const monte=new T.Mesh(g,material);
+  monte.scale.set(largura,altura,fundo);
+  monte.position.set(x,y,z);
+  return monte;
+}
+
 export function criarEstados(cena, centro, alturaPista) {
   const horizonte = criarHorizonte(cena);
   const lotes = [], aux = new T.Object3D();
@@ -755,12 +819,12 @@ export function criarEstados(cena, centro, alturaPista) {
     return l;
   }
   let entradaAtual = 1;
-  function por(l, x, y, z, w = 1, h = 1, d = 1, ang = 0, tom = null, entrada = entradaAtual) {
+  function por(l, x, y, z, w = 1, h = 1, d = 1, ang = 0, tom = null, entrada = entradaAtual, inclinacao = 0) {
     if (l.count >= l.instanceMatrix.count) return;
     l.entrada.setX(l.count, entrada);
     aux.position.set(x, y, z);
     aux.scale.set(w, h, d);
-    aux.rotation.set(0, ang, 0);
+    aux.rotation.set(inclinacao, ang, 0);
     aux.updateMatrix();
     if (tom) l.setColorAt(l.count, tom);
     l.setMatrixAt(l.count++, aux.matrix);
@@ -921,15 +985,14 @@ export function criarEstados(cena, centro, alturaPista) {
   const matTijoloNY = pbr(obterTijoloNY(2, 2), { roughness: 0.82, bumpScale: 0.2 });
   const prediosNY = pool(new T.Mesh(new T.BoxGeometry(10.5, 13.5, 11.2), matTijoloNY), 48);
 
-  const taxiGeo = formas();
-  taxiGeo.caixa(0xf2b716, 0, 0.65, 0, 1.95, 0.72, 4.4);
-  taxiGeo.caixa(0xf2b716, 0, 1.25, -0.15, 1.68, 0.54, 2.15);
-  taxiGeo.caixa(0x253240, 0, 1.22, -0.15, 1.74, 0.36, 2.02);
-  taxiGeo.caixa(0xfbf5cc, 0, 1.6, -0.1, 0.68, 0.2, 0.28);
-  for (const sx of [-0.95, 0.95]) for (const sz of [-1.35, 1.35]) {
-    taxiGeo.tubo(0x181b20, [sx, 0.36, sz - 0.14], [sx, 0.36, sz + 0.14], 0.36, 0.36, 8);
-  }
-  const taxisNY = pool(taxiGeo.malha(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.25 })), 28);
+  const contatoNY=sombra(3.85,6.25,.78);
+  contatoNY.geometry.rotateX(-Math.PI/2);
+  const sombrasNY=pool(contatoNY,24);
+  const pinturaNY = new T.MeshStandardMaterial({vertexColors:true,roughness:.34,metalness:.29});
+  const carrosNY = [
+    taxiEstacionado(1), taxiEstacionado(2),
+    criarCarro(0x992632,3,null,true), criarCarro(0x364e72,0,null,true)
+  ].map(geo=>pool(new T.Mesh(geo,pinturaNY),24));
 
   // ---------- Araucárias e Pinheiros (PR) ----------
   const araucariaGeo = formas();
@@ -1028,7 +1091,7 @@ export function criarEstados(cena, centro, alturaPista) {
   const luzes = pool(janelasRJ.malha(matBrilho), 100);
   const muroRJ = pool(new T.Mesh(new T.BoxGeometry(1, 1, 1), matConcreto), 96);
   const palmeirasRJ = pool(folhagem(obterSpriteVegetacao('palmeiraRJ'),6.2,9.5,.34), 76);
-  const barcosRJ = pool(new T.Mesh(new T.BoxGeometry(2.6, 1.0, 6.8), matBranco), 20);
+  const barcosRJ = pool(lanchaRJ(), 20);
   const quiosqueGeo = formas();
   quiosqueGeo.tubo(0x6e4a2d, [0, 0, 0], [0, 2.2, 0], 1.5, 1.5, 8);
   quiosqueGeo.tubo(0xc49a52, [0, 2.2, 0], [0, 3.6, 0], 2.7, 0.15, 8);
@@ -1037,11 +1100,22 @@ export function criarEstados(cena, centro, alturaPista) {
   // Horizonte icônico PBR do RJ: Corcovado + Cristo Redentor + Pão de Açúcar + bondinho
   const rio = new T.Group(), pr = new T.Group();
   cena.add(rio, pr);
-  const rochaEscura = pbr(obterRocha(3, 3), { color: 0x6f7a72, roughness: 0.94, bumpScale: 0.35 });
-  const corcovado = new T.Mesh(new T.SphereGeometry(1, 16, 12), rochaEscura);
-  corcovado.scale.set(34, 48, 28);
-  corcovado.position.set(-48, -2, -210);
-  rio.add(corcovado);
+  // A frente dos maciços fica além do limite do asfalto (548 m).
+  const panoramaRJ=new T.Group();
+  panoramaRJ.scale.setScalar(2.8);
+  panoramaRJ.position.z=-60;
+  rio.add(panoramaRJ);
+  const rochaEscura = pbr(obterRocha(4, 3), {vertexColors:true,roughness:.94,bumpScale:.22,emissive:0x24282d});
+  // A base perde contraste na linha do mar. O efeito só atua nos três morros.
+  rochaEscura.transparent=true;
+  rochaEscura.onBeforeCompile=shader=>{
+    shader.uniforms.corDistante={value:cena.fog.color};
+    shader.fragmentShader='uniform vec3 corDistante;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      outgoingLight=mix(outgoingLight,corDistante,0.18+0.30*(1.0-diffuseColor.a));
+      #include <opaque_fragment>
+    `);
+  };
+  panoramaRJ.add(macicoRJ(rochaEscura,-48,-3,-210,32,46,19,1));
   const cristo = new T.Group();
   const cPed = new T.Mesh(new T.CylinderGeometry(2.8, 3.6, 6, 8), matConcreto);
   cPed.position.y = 3;
@@ -1052,26 +1126,24 @@ export function criarEstados(cena, centro, alturaPista) {
   const cCab = new T.Mesh(new T.SphereGeometry(1.5, 10, 8), matBranco);
   cCab.position.y = 21.3;
   cristo.add(cPed, cCorpo, cBracos, cCab);
-  cristo.position.set(-48, 44, -210);
-  rio.add(cristo);
+  cristo.position.set(-48,41,-210);
+  panoramaRJ.add(cristo,
+    macicoRJ(rochaEscura,78,-6,-215,22,52,17,3),
+    macicoRJ(rochaEscura,42,-5,-205,19,30,15,5));
 
-  const pao = new T.Mesh(new T.SphereGeometry(1, 18, 12), rochaEscura);
-  pao.scale.set(24, 52, 24);
-  pao.position.set(78, -6, -215);
-  const urca = new T.Mesh(new T.SphereGeometry(1, 14, 10), rochaEscura);
-  urca.scale.set(22, 30, 20);
-  urca.position.set(42, -5, -205);
-  rio.add(pao, urca);
-
+  for(const m of panoramaRJ.children)if(m.material===rochaEscura){
+    m.renderOrder=-90;
+    m.material.depthWrite=false;
+  }
   // Cabo e bondinho ligando Morro da Urca ao Pão de Açúcar
   const caboGeo = new T.BufferGeometry().setFromPoints([
     new T.Vector3(42, 23, -205),
     new T.Vector3(78, 44, -215)
   ]);
   const cabo = new T.Line(caboGeo, new T.LineBasicMaterial({ color: 0x2a3338 }));
-  rio.add(cabo);
+  panoramaRJ.add(cabo);
   const bondinho = new T.Mesh(new T.BoxGeometry(2.6, 1.9, 1.8), new T.MeshStandardMaterial({ color: 0xe6edf2, roughness: 0.4 }));
-  rio.add(bondinho);
+  panoramaRJ.add(bondinho);
 
   // Helicóptero de fundo (respeita cena.userData.heliAtivo para não conflitar com evento)
   const heli = formas();
@@ -1178,6 +1250,7 @@ export function criarEstados(cena, centro, alturaPista) {
       }
     }
     if (rio.visible) {
+      panoramaRJ.position.x=centro(s,180)*.56;
       const tb = 0.5 + 0.4 * Math.sin(tempo * 0.25);
       bondinho.position.set(
         T.MathUtils.lerp(42, 78, tb),
@@ -1333,7 +1406,10 @@ export function criarEstados(cena, centro, alturaPista) {
               por(quiosquesRJ, x + 18.5, y - 1.18, z, 1.15, 1.1, 1.15, r * 2);
             }
             if (i % 5 === 2) {
-              por(barcosRJ, x + 38 + r * 32, y - 1.65, z, 1 + r * 0.6, 1, 1 + r * 0.6, 0.15);
+              const d=-z, tamanho=.95+.4*r;
+              const declive=Math.atan2(alturaPista(s,d+4)-alturaPista(s,d-4),8);
+              por(barcosRJ,x+38+r*32,y-1.72+.055*Math.sin(tempo*1.6+i),z,
+                tamanho,tamanho,tamanho,.68+1.65*r,null,entradaAtual,declive);
             }
           }
         } else if (uf === 'NY') {
@@ -1360,7 +1436,14 @@ export function criarEstados(cena, centro, alturaPista) {
               por(luzesNatalNY, x + 11.9, y, z);
             }
             if ((bloco === 0 || bloco === 2 || bloco === 3) && i % 2 === 0) {
-              por(taxisNY, x + 15.2, y + 0.05, z, 1, 1, 1, -0.92);
+              // Alternância fixa por trecho, sem trocar de carro ao reciclar a pista.
+              const modelo=carrosNY[[0,2,1,0,3,1,2,0,1,3,0][Math.abs(i/2)%11]];
+              const dist=15.6, d=-z;
+              const ang=r>.5?2.22:-.92;
+              const inclinacao=Math.atan2(alturaPista(s,d+2)-alturaPista(s,d-2),4);
+              const base=y+alturaSolo('NY',m,1,dist);
+              por(modelo,x+dist,base,z,1,1,1,ang,null,entradaAtual,inclinacao);
+              por(sombrasNY,x+dist,base+.066,z,1,1,1,ang,null,entradaAtual,inclinacao);
             }
             if ((bloco === 1 || bloco === 2) && i % 2 === 1) {
               por(feirasNY, x + 19.5, y + 0.05, z, 1, 1, 1, -Math.PI / 2);

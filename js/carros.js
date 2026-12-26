@@ -63,6 +63,27 @@ function rodas(f,r,tipo){
   }
 }
 
+// Táxis de Nova York usam as carrocerias estacionadas da frota.
+export function taxiEstacionado(tipo){
+  const cor=tipo===2?0xffb20b:0xffca16;
+  const {altura:h,cintura:b}=perfis[tipo];
+  const f=formas();
+  f.caixa(grafite,0,h+.042,.13,.94,.085,.33);
+  f.caixa(0xfff4c2,0,h+.16,.13,.86,.19,.24);
+  for(const lado of [-1,1]){
+    // Identificação quadriculada nas portas e moldura do letreiro.
+    f.caixa(grafite,lado*.445,h+.16,.13,.045,.19,.26);
+    for(let j=0;j<14;j++){
+      const z=-.8+j*.125;
+      const x=.922+.034*Math.abs(z);
+      f.caixa(grafite,lado*x,b-.19+.085*(j%2),z,.036,.086,.125);
+    }
+    f.caixa(grafite,lado*.966,b-.31,0,.023,.025,2.1);
+    f.caixa(0xeee9cc,lado*.61,b-.12,2.096,.17,.068,.015);
+  }
+  return mergeGeometries([criarCarro(cor,tipo,null,true),f.malha().geometry]);
+}
+
 export function criarCarro(cor,i,luzes,estacionado=false){
   const tipo=i%4,p=perfis[tipo],gt=tipo===0,cross=tipo===2;
   const {altura:h,cintura:b,frente:a,teto:t,vidro:v}=p;
